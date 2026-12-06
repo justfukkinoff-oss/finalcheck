@@ -568,9 +568,16 @@
     function b(id, icon, label) { return '<button data-a="tab" data-v="' + id + '" class="' + (t === id ? "on" : "") + '">' + ic(icon) + label + "</button>"; }
     return '<nav class="nav">' + b("check", "chk", "Check") + b("files", "fold", "Files") + '<button class="fab' + (empty ? " pulse" : "") + '" data-a="add" aria-label="Add">' + ic("plus", 26, "#04140b", 2.6) + "</button>" + b("exhibits", "stack", "Build") + b("settings", "set", "Settings") + "</nav>";
   }
+  /* Titles are painted with a gradient that is clipped to the text, which turns
+     an emoji into an empty box. Split the mark out so it keeps its own colour. */
+  function hdTitle(t) {
+    var m = String(t).split("\u2705\uFE0F");
+    if (m.length === 2 && m[0]) return '<span class="gt">' + h(m[0]) + '</span><span class="em">\u2705\uFE0F</span>' + h(m[1]);
+    return h(t);
+  }
   function header(title, sub, right, back) {
     return '<div class="hd">' + (back ? '<button class="ib glass" data-a="back" aria-label="Back">' + ic("back") + "</button>" : '<div class="logo">' + logo(46) + "</div>") +
-      '<div class="t"><small>' + h(sub) + "</small><b>" + h(title) + "</b></div>" + (right || "") + "</div>";
+      '<div class="t"><small>' + h(sub) + "</small><b>" + hdTitle(title) + "</b></div>" + (right || "") + "</div>";
   }
   function busyView() {
     return '<div class="empty enter"><div class="art"><div style="width:150px;height:150px;border-radius:40px;overflow:hidden;filter:drop-shadow(0 0 30px rgba(78,240,154,.45))">' + logo(150) + '</div></div><h2 id="busyt">' + h(st.busy) + '…</h2><p class="sm">Everything stays on this device.</p><div class="prog" style="max-width:280px;margin:0 auto"><i style="width:' + Math.round(st.pct * 100) + '%"></i></div><p class="xs mut" id="pctt" style="margin-top:8px">' + Math.round(st.pct * 100) + "%</p></div>";
