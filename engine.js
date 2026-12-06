@@ -1,4 +1,4 @@
-/* FileReady engine: on-device PDF checks, fixes and filing builder.
+/* FinalCheck engine: on-device PDF checks, fixes and filing builder.
    Uses pdf.js (Apache-2.0) for reading/rendering and pdf-lib (MIT) for writing. Nothing leaves the device. */
 (function (root) {
   "use strict";
@@ -487,7 +487,7 @@
       cv.drawText("Sign each page where marked, then return all pages.", { x: 72, y: 60, size: 10, font: F, color: P.rgb(0.35, 0.35, 0.4) });
       for (var i = 0; i < list.length; i++) {
         var src = await openLib(list[i].file.bytes); var cp = (await d.copyPages(src, [list[i].page - 1]))[0]; d.addPage(cp);
-        var sp = stamper(cp), tag = safe("FileReady signature page " + (i + 1) + " of " + list.length + " - " + list[i].doc + " p." + list[i].page).slice(0, 95);
+        var sp = stamper(cp), tag = safe("FinalCheck signature page " + (i + 1) + " of " + list.length + " - " + list[i].doc + " p." + list[i].page).slice(0, 95);
         sp.text(tag, 36, 14, { size: 6.5, font: F, color: P.rgb(0.45, 0.47, 0.52) });
       }
       out.push({ signer: w, pages: list.length, docs: list.map(function (x) { return x.doc; }), items: list.map(function (x) { return { fileId: x.file.id, doc: x.doc, page: x.page }; }), bytes: await save(d) });
@@ -516,14 +516,14 @@
       else pg.drawPage(emb, { x: x0, y: y0, xScale: s, yScale: s });
       }
     }
-    out.setProducer("FileReady"); return save(out);
+    out.setProducer("FinalCheck"); return save(out);
   }
-  /* Match a returned packet to the pages that were sent. Uses the FileReady footer when text is readable, otherwise page order (skipping the cover page). */
+  /* Match a returned packet to the pages that were sent. Uses the FinalCheck footer when text is readable, otherwise page order (skipping the cover page). */
   async function matchSigned(bytes, items) {
     var n = await pageCount(bytes), map = [], texts = [];
     try { var doc = await pdfjsLib.getDocument({ data: bytes.slice(0), isEvalSupported: false }).promise; for (var i = 1; i <= n; i++) { var tc = await (await doc.getPage(i)).getTextContent(); texts.push(tc.items.map(function (x) { return x.str; }).join(" ")); } try { doc.destroy(); } catch (e) { } } catch (e) { texts = []; }
     var byTag = {};
-    texts.forEach(function (t, i) { var m = /FileReady signature page (\d+) of (\d+)/.exec(t); if (m) byTag[+m[1]] = i + 1; });
+    texts.forEach(function (t, i) { var m = /FinalCheck signature page (\d+) of (\d+)/.exec(t); if (m) byTag[+m[1]] = i + 1; });
     var cover = texts.length && /Signature packet/.test(texts[0] || "") ? 1 : (n === items.length + 1 ? 1 : 0);
     items.forEach(function (it, k) { var p = byTag[k + 1] || (k + 1 + cover <= n ? k + 1 + cover : 0); map.push(p); });
     return { pages: n, map: map, byFooter: Object.keys(byTag).length };
@@ -552,7 +552,7 @@
   }
   async function checklistPdf(rows, title) {
     var P = L(), d = await P.PDFDocument.create(), F = await d.embedFont(P.StandardFonts.Helvetica), FB = await d.embedFont(P.StandardFonts.HelveticaBold);
-    drawChecklist(d, F, FB, rows, title); d.setTitle(safe(title || "Closing checklist")); d.setProducer("FileReady"); return save(d);
+    drawChecklist(d, F, FB, rows, title); d.setTitle(safe(title || "Closing checklist")); d.setProducer("FinalCheck"); return save(d);
   }
   /* Scale pages onto the court's page size, keeping proportions. */
   async function resize(bytes, nums, sizeName) {
@@ -695,7 +695,7 @@
     }
     if (bStart != null) { step("Bates numbering"); await stampBates(out, o.bates); }
     if (o.bookmarks) addOutline(out, marks);
-    out.setTitle(safe(o.title || "Filing")); out.setProducer("FileReady"); out.setCreator("FileReady");
+    out.setTitle(safe(o.title || "Filing")); out.setProducer("FinalCheck"); out.setCreator("FinalCheck");
     var bytes = await save(out);
     if (o.scrub) { step("Removing hidden data"); bytes = await scrub(bytes); if (o.bookmarks) { var d2 = await openLib(bytes); addOutline(d2, marks); bytes = await save(d2); } }
     return { bytes: bytes, pages: out.getPageCount(), exhibits: exhibits, batesEnd: bStart != null ? bStart + out.getPageCount() - 1 : null };
@@ -718,16 +718,16 @@
     var pg = d.addPage([612, 792]), y = 742;
     function line(t, o) { o = o || {}; var sz = o.size || 10, f = o.bold ? FB : F; wrap(f, t, sz, o.w || 468).forEach(function (ln) { if (y < 70) { pg = d.addPage([612, 792]); y = 742; } pg.drawText(ln, { x: o.x || 72, y: y, size: sz, font: f, color: o.color || rgb(0.1, 0.1, 0.12) }); y -= sz + 5; }); }
     pg.drawRectangle({ x: 0, y: 762, width: 612, height: 30, color: rgb(0.07, 0.08, 0.1) });
-    pg.drawText("FileReady check report", { x: 72, y: 772, size: 12, font: FB, color: rgb(0.3, 0.94, 0.6) });
+    pg.drawText("FinalCheck check report", { x: 72, y: 772, size: 12, font: FB, color: rgb(0.3, 0.94, 0.6) });
     line(r.title, { size: 18, bold: true }); y -= 4;
     line("Checked " + r.when + (r.by ? " by " + r.by : "") + " · " + r.pack + " · " + r.area, { color: rgb(0.35, 0.37, 0.42) });
     line("Files: " + r.files.join(", "), { color: rgb(0.35, 0.37, 0.42) }); y -= 8;
     line("Summary: " + r.must + " must fix, " + r.should + " should fix, " + r.passed.length + " checks passed.", { bold: true, size: 11 }); y -= 6;
     if (r.issues.length) { line("Open issues", { bold: true, size: 12 }); r.issues.forEach(function (i) { line((i.sev === "must" ? "[MUST] " : "[SHOULD] ") + i.title + " - " + i.fileName + " - " + i.detail + (i.cite ? " (" + i.cite.text + ")" : ""), { x: 82, w: 458 }); }); y -= 6; }
     line("Passed", { bold: true, size: 12 }); r.passed.forEach(function (p) { line("+ " + p, { x: 82 }); }); y -= 6;
-    if (r.log.length) { line("Changes made in FileReady", { bold: true, size: 12 }); r.log.slice(-40).forEach(function (l) { line(l, { x: 82, w: 458 }); }); y -= 6; }
-    line("Rule pack: " + r.pack + (r.verified ? ", sources last reviewed " + r.verified : "") + ". FileReady flags common filing problems. It is not legal advice and does not guarantee acceptance. Always confirm the current rules of your court and any judge-specific orders.", { size: 8.5, color: rgb(0.4, 0.42, 0.46) });
-    d.setTitle("FileReady check report"); d.setProducer("FileReady");
+    if (r.log.length) { line("Changes made in FinalCheck", { bold: true, size: 12 }); r.log.slice(-40).forEach(function (l) { line(l, { x: 82, w: 458 }); }); y -= 6; }
+    line("Rule pack: " + r.pack + (r.verified ? ", sources last reviewed " + r.verified : "") + ". FinalCheck flags common filing problems. It is not legal advice and does not guarantee acceptance. Always confirm the current rules of your court and any judge-specific orders.", { size: 8.5, color: rgb(0.4, 0.42, 0.46) });
+    d.setTitle("FinalCheck check report"); d.setProducer("FinalCheck");
     return save(d);
   }
 
@@ -756,7 +756,7 @@
       });
       return save(d);
     }
-    var lorem = "This sample document is fictional and was created by FileReady for demonstration. The parties, facts and numbers are invented and do not describe real people or cases.";
+    var lorem = "This sample document is fictional and was created by FinalCheck for demonstration. The parties, facts and numbers are invented and do not describe real people or cases.";
     files.push({ name: "Motion to Modify.pdf", role: "main", label: "Motion to modify", bytes: await mkDoc("Petitioner's Motion to Modify", [[lorem, "Petitioner Jordan Sample asks the Court to modify the prior order for the reasons stated below and in the attached exhibits.", "1. The parties' circumstances have changed materially since the order was signed.", "2. The supporting records are attached as Exhibits A through D."], [lorem, "Respectfully submitted, Counsel for Petitioner."]], { author: "J. Smith, Paralegal" }) });
     files.push({ name: "Exhibit A - Lease.pdf", role: "exhibit", desc: "Residential lease, signed copy", bytes: await mkDoc("Residential Lease", [[lorem, "Tenant agrees to pay rent on the first day of each month."], { land: true, lines: [lorem, "Schedule of payments (wide table page that was scanned sideways)."] }, [lorem, "Signature page."]]) });
     files.push({ name: "Exhibit B - Bank statement.pdf", role: "exhibit", desc: "Bank statement, March", bytes: await mkDoc("Account Statement", [[lorem, "Account holder: Jordan Sample. Account number: 4471 2290 1183 556.", "SSN on file: 123-45-6789. Date of birth: 04/12/1986."], "BLANK", [lorem, "Closing balance and transaction list."]]) });
@@ -778,7 +778,7 @@
       });
       return save(d);
     }
-    var note = "Fictional sample created by FileReady for demonstration. All companies, people and numbers are invented.";
+    var note = "Fictional sample created by FinalCheck for demonstration. All companies, people and numbers are invented.";
     files.push({ name: "Asset Purchase Agreement.pdf", role: "main", label: "Asset Purchase Agreement", bytes: await doc("Asset Purchase Agreement", [
       [note, "This Asset Purchase Agreement is dated 03/04/2026 between NORTHWIND LABS, INC. (\"Buyer\") and [SELLER NAME] (\"Seller\").",
        "1. Definitions. Terms are defined in Schedule 1.1.", "2. Purchase Price. Buyer shall pay $1,250,000 (One Hundred Twenty-Five Thousand Dollars) at Closing, subject to Section 2.3.",
@@ -984,7 +984,7 @@
       });
       nl(); y -= 4;
     });
-    d.setTitle("Redline comparison"); d.setProducer("FileReady");
+    d.setTitle("Redline comparison"); d.setProducer("FinalCheck");
     return save(d);
   }
 

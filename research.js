@@ -1,4 +1,4 @@
-/* FileReady research: patent prior-art check, case-law search and filing review.
+/* Final✅️ research: patent prior-art check, case-law search and filing review.
    Text analysis runs on the device. Online searches send only the keywords the user approves. */
 (function (root) {
   "use strict";
@@ -123,10 +123,10 @@
   }
 
   /* ---------- online search (opt-in) ---------- */
-  function nativeHttp() { try { var c = root.Capacitor; return c && c.isNativePlatform && c.isNativePlatform() && c.Plugins && c.Plugins.CapacitorHttp || null; } catch (e) { return null; } }
+  function nativeHttp() { try { return root.FC && root.FC.native() ? root.FC : null; } catch (e) { return null; } }
   async function getJSON(url, headers) {
     var n = nativeHttp();
-    if (n) { var r = await n.get({ url: url, headers: headers || {}, responseType: "json" }); if (r.status >= 400) throw new Error("HTTP " + r.status); return typeof r.data === "string" ? JSON.parse(r.data) : r.data; }
+    if (n) { var r = await n.httpGet(url, headers || {}); if (r.status >= 400) throw new Error(r.status === 401 || r.status === 403 ? "The key was not accepted. Check it in Settings." : r.status === 429 ? "Too many searches. Wait a minute and try again." : "HTTP " + r.status); return JSON.parse(r.text); }
     var res; try { res = await fetch(url, { headers: headers || {}, referrerPolicy: "no-referrer", credentials: "omit" }); } catch (e) { throw new Error("Could not reach the service from this browser. Use the Android or iPhone app, or open the search in your browser."); }
     if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? "The key was not accepted. Check it in Settings." : res.status === 429 ? "Too many searches. Wait a minute and try again." : "HTTP " + res.status);
     return res.json();
@@ -166,10 +166,9 @@
     if (!t) t = htmlToText(o.html_with_citations || o.html || o.html_lawbox || o.html_columbia || o.xml_harvard || "");
     return { text: t, author: o.author_str || "", type: o.type || "" };
   }
-  function b64bytes(s) { var b = atob(String(s).replace(/^data:[^,]+,/, "")), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
   async function getBytes(url, headers) {
     var n = nativeHttp();
-    if (n) { var r = await n.get({ url: url, headers: headers || {}, responseType: "arraybuffer" }); if (r.status >= 400) throw new Error("HTTP " + r.status); return typeof r.data === "string" ? b64bytes(r.data) : new Uint8Array(r.data); }
+    if (n) { var r2 = await n.httpGet(url, headers || {}); if (r2.status >= 400) throw new Error("HTTP " + r2.status); return r2.bytes; }
     var res = await fetch(url, { headers: headers || {}, referrerPolicy: "no-referrer", credentials: "omit" }); if (!res.ok) throw new Error("HTTP " + res.status); return new Uint8Array(await res.arrayBuffer());
   }
   /* Claims of a published application or patent, from the USPTO file wrapper documents (newest claims document). */

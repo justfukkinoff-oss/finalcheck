@@ -1,4 +1,4 @@
-/* FileReady license codes. Run by the "Make license code" GitHub workflow.
+/* Final✅️ license codes. Run by the "Make license code" GitHub workflow.
    First run: creates a P-256 signing key, stores it only encrypted (scrypt + AES-256-GCM with SIGNING_PASSWORD)
    in signing/license.key.enc, and writes the public key to license-pub.js for the app.
    Every run: signs a code for the firm and prints it to the job summary. */
@@ -22,13 +22,13 @@ if (fs.existsSync(KEY)) {
   fs.mkdirSync("signing", { recursive: true });
   fs.writeFileSync(KEY, lock(priv.export({ type: "pkcs8", format: "pem" })));
   const pub = kp.publicKey.export({ type: "spki", format: "der" }).toString("base64");
-  fs.writeFileSync("license-pub.js", "/* FileReady license public key (made by license-tool.js). */\nwindow.FR_LICENSE_PUB = \"" + pub + "\";\n");
+  fs.writeFileSync("license-pub.js", "/* Final✅️ license public key (made by license-tool.js). */\nwindow.FR_LICENSE_PUB = \"" + pub + "\";\n");
 }
 const now = new Date(), exp = new Date(now); exp.setMonth(exp.getMonth() + months);
 const payload = { f: firm, s: seats, i: now.toISOString().slice(0, 10), e: exp.toISOString().slice(0, 10), id: crypto.randomBytes(4).toString("hex") };
 const body = Buffer.from(JSON.stringify(payload), "utf8");
 const sig = crypto.sign("sha256", body, { key: priv, dsaEncoding: "ieee-p1363" });
 const code = "FR1." + b64u(body) + "." + b64u(sig);
-const out = "## License code for " + firm + "\n\n" + seats + " people, valid until " + payload.e + ".\n\n```\n" + code + "\n```\n\nSend this code to the firm. In FileReady: Settings > License > paste the code.\n" + (created ? "\n**First run:** a new license key was created. Run **Build APK** and **Deploy website** once so the app can check codes.\n" : "");
+const out = "## License code for " + firm + "\n\n" + seats + " people, valid until " + payload.e + ".\n\n```\n" + code + "\n```\n\nSend this code to the firm. In Final✅️: Settings > License > paste the code.\n" + (created ? "\n**First run:** a new license key was created. Run **Build APK** and **Deploy website** once so the app can check codes.\n" : "");
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, out);
 console.log(out);

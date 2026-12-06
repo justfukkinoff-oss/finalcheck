@@ -1,7 +1,7 @@
-/* FileReady app UI. All processing happens on this device. */
+/* Final✅️ app UI. All processing happens on this device. */
 (function () {
   "use strict";
-  var E = window.FRE, R = window.FRR, V = "1.0.0";
+  var E = window.FRE, R = window.FRR, V = "1.1.0";
   var root = document.getElementById("app");
 
   /* ---------- icons ---------- */
@@ -35,7 +35,7 @@
   var lid = 0;
   function logo(px, light) {
     var v = "L" + (++lid), b1 = light ? "#ffffff" : "#1d2233", b2 = light ? "#dfe5f0" : "#07080c";
-    return '<svg viewBox="0 0 200 200" width="' + px + '" height="' + px + '" role="img" aria-label="FileReady"><defs>' +
+    return '<svg viewBox="0 0 200 200" width="' + px + '" height="' + px + '" role="img" aria-label="Final✅️"><defs>' +
       '<linearGradient id="bg' + v + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + b1 + '"/><stop offset="1" stop-color="' + b2 + '"/></linearGradient>' +
       '<radialGradient id="ga' + v + '" cx=".75" cy=".2" r=".7"><stop offset="0" stop-color="#7c8cff" stop-opacity=".55"/><stop offset="1" stop-color="#7c8cff" stop-opacity="0"/></radialGradient>' +
       '<radialGradient id="gb' + v + '" cx=".2" cy=".9" r=".6"><stop offset="0" stop-color="#1ec26a" stop-opacity=".45"/><stop offset="1" stop-color="#1ec26a" stop-opacity="0"/></radialGradient>' +
@@ -69,7 +69,7 @@
   var db;
   function idb() {
     return new Promise(function (res, rej) {
-      var r = indexedDB.open("fileready", 1);
+      var r = indexedDB.open("finalcheck", 1);
       r.onupgradeneeded = function () { var d = r.result; d.createObjectStore("filings", { keyPath: "id" }); d.createObjectStore("blobs"); d.createObjectStore("an"); };
       r.onsuccess = function () { db = r.result; res(); }; r.onerror = function () { rej(r.error); };
     });
@@ -91,7 +91,7 @@
 
   /* ---------- feedback ---------- */
   function buzz(kind) {
-    try { var Hp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics; if (Hp) { if (kind === "ok") Hp.notification({ type: "SUCCESS" }); else Hp.impact({ style: "LIGHT" }); return; } } catch (e) { /* ignore */ }
+    if (window.FC && FC.haptic(kind)) return;
     try { if (navigator.vibrate) navigator.vibrate(kind === "ok" ? [12, 40, 18] : 10); } catch (e) { /* ignore */ }
   }
   var toastT;
@@ -128,7 +128,7 @@
   var picker = document.createElement("input"); picker.type = "file"; picker.accept = "application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"; picker.multiple = true; picker.style.display = "none"; document.body.appendChild(picker);
   picker.addEventListener("change", function () { var fl = [].slice.call(picker.files || []); picker.value = ""; if (fl.length) addFiles(fl); });
   async function newFiling(name) { var f = { id: uid(), name: name || "New filing " + new Date().toLocaleDateString(), created: Date.now(), updated: Date.now(), files: [], outputs: [], log: [], dismissed: {} }; await saveF(f); st.filings.unshift(f); st.fid = f.id; return f; }
-  function persist() { try { if (navigator.storage && navigator.storage.persist && !window.Capacitor) navigator.storage.persist(); } catch (e) { } }
+  function persist() { try { if (navigator.storage && navigator.storage.persist && !(window.FC && FC.native())) navigator.storage.persist(); } catch (e) { } }
   async function addFiles(list) {
     persist();
     var f = cur() || await newFiling(); st.busy = "Adding files"; render();
@@ -253,16 +253,16 @@
   /* ---------- firm settings file ---------- */
   var SHARE_KEYS = ["area", "court", "state", "region", "custom", "over", "ex", "bates"];
   async function exportSettings() {
-    var o = { fileready: "firm-settings", version: 1, savedBy: S.name || "", savedAt: new Date().toISOString() };
+    var o = { finalcheck: "firm-settings", version: 1, savedBy: S.name || "", savedAt: new Date().toISOString() };
     SHARE_KEYS.forEach(function (k) { o[k] = S[k]; });
     var bytes = new TextEncoder().encode(JSON.stringify(o, null, 2));
-    share(bytes, "FileReady firm settings" + (S.name ? " - " + S.name : "") + ".json", "application/json");
+    share(bytes, "FinalCheck firm settings" + (S.name ? " - " + S.name : "") + ".json", "application/json");
   }
   var setPicker = document.createElement("input"); setPicker.type = "file"; setPicker.accept = ".json,application/json"; setPicker.style.display = "none"; document.body.appendChild(setPicker);
   setPicker.addEventListener("change", async function () {
     var fl = setPicker.files && setPicker.files[0]; setPicker.value = ""; if (!fl) return;
     try {
-      var o = JSON.parse(await fl.text()); if (o.fileready !== "firm-settings") throw new Error("not a FileReady settings file");
+      var o = JSON.parse(await fl.text()); if (o.finalcheck !== "firm-settings") throw new Error("not a Final✅️ settings file");
       SHARE_KEYS.forEach(function (k) { if (o[k] != null) S[k] = o[k]; });
       S.ex = Object.assign({}, DEF.ex, S.ex || {}); S.bates = Object.assign({}, DEF.bates, S.bates || {}); S.over = S.over || {}; S.custom = Array.isArray(S.custom) ? S.custom : [];
       saveS(); buzz("ok"); toast("Firm settings loaded" + (o.savedBy ? " from " + o.savedBy : "")); recheck();
@@ -271,13 +271,11 @@
 
   /* ---------- output: share / save ---------- */
   function b64(u8) { var s = "", CH = 0x8000; for (var i = 0; i < u8.length; i += CH) s += String.fromCharCode.apply(null, u8.subarray(i, i + CH)); return btoa(s); }
-  function plug(n) { return window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && window.Capacitor.Plugins && window.Capacitor.Plugins[n]; }
-  function clean(n) { return String(n || "FileReady").replace(/[^A-Za-z0-9 ._()-]/g, "").replace(/\s+/g, " ").trim().slice(0, 80) || "FileReady"; }
+  function clean(n) { return String(n || "FinalCheck").replace(/[^A-Za-z0-9 ._()-]/g, "").replace(/\s+/g, " ").trim().slice(0, 80) || "FinalCheck"; }
   function mimeOf(name) { return /\.docx$/i.test(name) ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : /\.json$/i.test(name) ? "application/json" : "application/pdf"; }
   async function share(bytes, name, mime) {
     name = clean(name); if (!/\.(pdf|docx|json)$/i.test(name)) name += ".pdf"; mime = mime || mimeOf(name);
-    var FS = plug("Filesystem"), SH = plug("Share");
-    if (FS && SH) { try { var w = await FS.writeFile({ path: name, data: b64(bytes), directory: "CACHE" }); await SH.share({ title: name, files: [w.uri] }); return; } catch (e) { if (!/cancel/i.test(e.message || "")) toast("Share failed: " + (e.message || e)); return; } }
+    if (window.FC && FC.native()) { try { await FC.share(bytes, name, mime); return; } catch (e) { if (!/cancel/i.test(e.message || "")) toast("Share failed: " + (e.message || e)); return; } }
     try { var file = new File([bytes], name, { type: mime }); if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
     download(bytes, name, mime);
   }
@@ -285,9 +283,8 @@
   var STANDALONE = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
   async function saveFile(bytes, name) {
     name = clean(name); if (!/\.(pdf|docx|json)$/i.test(name)) name += ".pdf";
-    var FS = plug("Filesystem");
-    if (!FS && IOS) { toast("Choose Save to Files"); return share(bytes, name); } /* iPhone: the share sheet has Save to Files */
-    if (FS) { try { await FS.writeFile({ path: "FileReady/" + name, data: b64(bytes), directory: "DOCUMENTS", recursive: true }); buzz("ok"); toast("Saved to Documents/FileReady"); return; } catch (e) { toast("Save failed: " + (e.message || e)); return; } }
+    if (window.FC && FC.native()) { try { var p2 = await FC.save(bytes, name, mimeOf(name)); buzz("ok"); toast("Saved to " + (p2 || "Documents/FinalCheck")); return; } catch (e) { toast("Save failed: " + (e.message || e)); return; } }
+    if (IOS) { toast("Choose Save to Files"); return share(bytes, name, mimeOf(name)); } /* iPhone: the share sheet has Save to Files */
     download(bytes, name, mimeOf(name));
   }
   function download(bytes, name, mime) { var u = URL.createObjectURL(new Blob([bytes], { type: mime || mimeOf(name) })), a = document.createElement("a"); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); toast("Downloaded " + name); }
@@ -436,7 +433,7 @@
   function b64u(x) { x = String(x).replace(/-/g, "+").replace(/_/g, "/"); while (x.length % 4) x += "="; var b = atob(x), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
   async function verifyLicense(code) {
     var pub = window.FR_LICENSE_PUB; if (!pub) throw new Error("License checking is not set up in this build yet");
-    var m = /^FR1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(String(code || "").trim()); if (!m) throw new Error("That is not a FileReady license code");
+    var m = /^FR1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(String(code || "").trim()); if (!m) throw new Error("That is not a Final✅️ license code");
     var key = await crypto.subtle.importKey("spki", b64u(pub), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
     var body = b64u(m[1]), ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64u(m[2]), body);
     if (!ok) throw new Error("This code is not valid");
@@ -616,9 +613,9 @@
   function viewHome() {
     var f = cur(), p = prof();
     if (!f || !f.files.length) {
-      return header("FileReady", greet(), '<button class="ib glass" data-a="tab" data-v="settings" aria-label="Settings">' + ic("user", 22) + "</button>") +
+      return header("Final✅️", greet(), '<button class="ib glass" data-a="tab" data-v="settings" aria-label="Settings">' + ic("user", 22) + "</button>") +
         '<main class="enter"><div class="empty"><div class="art"><div style="width:150px;height:150px;border-radius:40px;overflow:hidden;filter:drop-shadow(0 0 34px rgba(78,240,154,.5))">' + logo(150) + "</div></div>" +
-        "<h2>Add your first filing</h2><p>Drop in the PDFs you plan to file or send. FileReady checks them against " + h(p.packShort) + " rules and fixes what it can, right on this phone.</p>" +
+        "<h2>Add your first filing</h2><p>Drop in the PDFs you plan to file or send. Final✅️ checks them against " + h(p.packShort) + " rules and fixes what it can, right on this phone.</p>" +
         '<button class="btn" data-a="pick">' + ic("plus", 20, "#04140b", 2.6) + 'Add PDFs</button><div class="row2 mt"><button class="btn2 glass" data-a="demo" data-v="court">' + ic("scale", 18) + 'Court demo</button><button class="btn2 glass" data-a="demo" data-v="deal">' + ic("brief", 18) + "Deal demo</button></div>" + researchCard() +
         '<p class="xs mut" style="margin-top:22px">' + ic("lock", 13) + " Files never leave this device.</p></div>" + filingList() + "</main>";
     }
@@ -635,7 +632,7 @@
       researchCard() +
       (r && r.issues.length ? '<div class="sec"><b>Needs attention</b><button class="lnk" data-a="issues" data-v="all">See all ' + r.issues.length + "</button></div>" + top.map(function (x) { return issueRow(x, r.issues.indexOf(x)); }).join("") :
         r ? '<div class="sec"><b>All clear</b></div><div class="iss glass okk"><span class="ic">' + ic("chk", 22) + '</span><div class="tx"><b>No issues found</b><small>Build your filing when you are ready.</small></div><button class="fix" data-a="tab" data-v="exhibits">Build</button></div>' : "") +
-      filingList() + '<p class="disc">FileReady flags common problems using ' + h(p.packName) + ". It is not legal advice. Confirm your court's current rules.</p></main>";
+      filingList() + '<p class="disc">Final✅️ flags common problems using ' + h(p.packName) + ". It is not legal advice. Confirm your court's current rules.</p></main>";
   }
   function qa(icon, label, act, cls) { return '<button class="q glass" data-a="' + act + '"><span class="' + cls + '">' + ic(icon, 22, "#0b0d12", 2.2) + "</span>" + label + "</button>"; }
   function topKinds(r, sev) { var k = {}; r.issues.filter(function (x) { return x.sev === sev; }).forEach(function (x) { k[x.title.split(" ")[0].replace(/[^A-Za-z]/g, "")] = 1; }); var l = Object.keys(k).slice(0, 2); return l.join(" · ") || "Nothing urgent"; }
@@ -756,10 +753,10 @@
       return '<div class="sigcard glass' + (full ? " ok" : "") + '"><div class="out" style="border:0;background:none;padding:0;margin:0"><span class="ic ' + (full ? "gG" : "gY") + '">' + ic(full ? "chk" : "sig", 20, "#0b0d12") + '</span><div style="flex:1;min-width:0"><b style="display:block">' + h(s.name) + '</b><small class="mut">' + s.items.length + " page" + (s.items.length > 1 ? "s" : "") + " · " + h(uniq(s.items.map(function (x) { return x.doc; })).join(", ")) + "</small></div>" + (o ? '<button class="ib glass" data-a="oshare" data-v="' + o.id + '" aria-label="Send packet">' + ic("share", 19) + "</button>" : "") + "</div>" +
         '<div class="sigst"><span class="chip ' + (full ? "cg" : s.signed ? "cy" : "cm") + '">' + (full ? "All signed" : s.signed ? n + " of " + s.items.length + " signed" : "Waiting") + '</span><button class="lnk" data-a="sigadd" data-v="' + i + '">' + (s.signed ? "Replace signed PDF" : "Add signed PDF") + "</button></div>" + map + "</div>";
     }).join("");
-    return header("Signature packets", sg.length + " signers", "", true) + '<main class="enter">' + (!sg.length ? '<div class="note glass">No signature pages found. FileReady looks for "IN WITNESS WHEREOF", "By: ____" and "Name:" lines.</div>' : top + rows +
+    return header("Signature packets", sg.length + " signers", "", true) + '<main class="enter">' + (!sg.length ? '<div class="note glass">No signature pages found. Final✅️ looks for "IN WITNESS WHEREOF", "By: ____" and "Name:" lines.</div>' : top + rows +
       '<button class="btn mt2" data-a="assemble"' + (got ? "" : " disabled") + ">" + ic("spark", 20, "#04140b", 2.4) + "Put signed pages into documents</button>" +
       '<button class="btn2 glass mt" data-a="checklist">' + ic("binder", 19) + "Closing checklist</button>") +
-      '<p class="disc">Each packet page carries a small FileReady footer so returned pages can be matched. Scans without readable text are matched by page order: check each match before updating. When several people sign the same page, each signed copy is included as a counterpart. Every update is a new version you can undo.</p></main>';
+      '<p class="disc">Each packet page carries a small Final✅️ footer so returned pages can be matched. Scans without readable text are matched by page order: check each match before updating. When several people sign the same page, each signed copy is included as a counterpart. Every update is a new version you can undo.</p></main>';
   }
   function viewChecklist() {
     var f = cur(); syncChecklist(f);
@@ -811,13 +808,13 @@
       (rows ? '<div class="sec"><b>What must be protected</b></div><div class="glass list">' + rows + "</div>" : "") +
       (p.region.law ? '<div class="sec"><b>Data protection</b></div><div class="glass list"><div class="li"><span class="tx"><b>' + h(p.regionName) + "</b><small>" + h(p.region.law) + " · personal data is flagged for review before sharing</small></span>" + (p.region.url ? '<a href="' + h(p.region.url) + '" data-ext="1">' + ic("link", 18) + "</a>" : "") + "</div></div>" : "") +
       '<div class="sec"><b>Filing format</b></div><div class="glass list"><div class="li"><span class="tx"><b>Size limit</b><small>' + (p.maxMB ? p.maxMB + " MB" : "Not set · add your court's limit in Settings") + '</small></span></div><div class="li"><span class="tx"><b>Page size</b><small>' + h(p.pageSize === "letterA4" ? "Letter or A4" : p.pageSize[0].toUpperCase() + p.pageSize.slice(1)) + '</small></span></div><div class="li"><span class="tx"><b>Text-searchable required</b><small>' + (p.requireText ? "Yes" : "Not set") + "</small></span></div></div>" +
-      '<div class="note glass mt2">' + h(R.SOURCE_NOTE) + " FileReady is not legal advice.</div></main>";
+      '<div class="note glass mt2">' + h(R.SOURCE_NOTE) + " Final✅️ is not legal advice.</div></main>";
   }
   function viewSettings() {
     var p = prof(), o = S.over;
     function li(act, t, s, right) { return '<button class="li" data-a="' + act + '"><span class="tx"><b>' + t + "</b><small>" + h(s) + "</small></span>" + (right || ic("chev", 18)) + "</button>"; }
     function tgl(act, on) { return '<span class="tg' + (on ? "" : " off") + '"></span>'; }
-    return header("Settings", "FileReady " + V, "", false) + '<main class="enter">' +
+    return header("Settings", "Final✅️ " + V, "", false) + '<main class="enter">' +
       '<div class="sec"><b>Your practice</b></div><div class="glass list">' + li("sname", "Your name", S.name || "Used on reports") + li("sarea", "Practice area", p.areaName) + li("scourt", "Court", R.COURTS[S.court] + (S.court === "state" ? " · " + R.STATES[S.state].name : "")) + li("sregion", "Global data protection", p.regionName) + li("rules", "View rule pack", p.packName) + "</div>" +
       '<div class="sec"><b>Court format</b></div><div class="glass list">' + li("smax", "File size limit", o.maxMB != null ? o.maxMB + " MB" : p.maxMB ? p.maxMB + " MB (rule pack)" : "Not set") + li("spage", "Page size", { letter: "Letter", legal: "Legal", a4: "A4", letterA4: "Letter or A4" }[p.pageSize]) + li("sreq", "Require text-searchable pages", "", tgl("", p.requireText)) + li("sfonts", "Require embedded fonts", "", tgl("", p.fonts)) + "</div>" +
       '<div class="sec"><b>Redaction list</b></div><div class="glass" style="border-radius:24px;padding:14px"><textarea class="inp" id="custom" rows="3" placeholder="One per line: client names, project code names, prices">' + h((S.custom || []).join("\n")) + '</textarea><button class="btn2 glass mt" data-a="scustom">Save list</button></div>' +
@@ -828,17 +825,17 @@
       '<div class="sec"><b>Labs</b></div><div class="glass list">' + li('slabs', 'Patent check (Labs)', 'Early tool for patent firms. Off by default.', '<span class="tg' + (S.labs ? '' : ' off') + '"></span>') + '</div>' +
       '<div class="sec"><b>Security and look</b></div><div class="glass list">' + li("spin", S.pin ? "Change PIN" : "Set a PIN lock", S.pin ? "Locks when opened and after 2 minutes away" : "Optional · recommended for client files") + (S.pin ? li("spinoff", "Remove PIN", "Open the app without a PIN (asks for your current PIN first)") : "") +
       li("sstyle", "Aurora style", "Animated glow look (dark mode)", tgl("", S.style !== "classic")) + li("stheme", "Light mode", "", tgl("", S.theme === "light")) + li("sbig", "Large text", "", tgl("", S.big)) + "</div>" +
-      '<div class="sec"><b>Help</b></div><div class="glass list">' + li("guide", "Interactive guide", "Step-by-step walkthrough") + li("demo\" data-v=\"court", "Load court demo", "Fictional filing with common problems") + li("demo\" data-v=\"deal", "Load deal demo", "Fictional purchase agreement and signature pages") + li("site", "FileReady website", "") + li("reset", "Delete all data on this device", "Filings, files and settings") + "</div>" +
-      '<p class="disc">Everything runs on this device. FileReady flags common filing and contract problems; it is not legal advice and does not guarantee a court will accept a filing. Built by Mark Joseph.</p></main>';
+      '<div class="sec"><b>Help</b></div><div class="glass list">' + li("guide", "Interactive guide", "Step-by-step walkthrough") + li("demo\" data-v=\"court", "Load court demo", "Fictional filing with common problems") + li("demo\" data-v=\"deal", "Load deal demo", "Fictional purchase agreement and signature pages") + li("site", "Final✅️ website", "") + li("reset", "Delete all data on this device", "Filings, files and settings") + "</div>" +
+      '<p class="disc">Everything runs on this device. Final✅️ flags common filing and contract problems; it is not legal advice and does not guarantee a court will accept a filing.</p></main>';
   }
   function paintDots() { var d = root.querySelectorAll(".dots i"); if (!d.length) return render(); [].forEach.call(d, function (x, i) { x.className = st.pin.length > i ? "f" : ""; }); }
   function viewLock() {
     var dots = ""; for (var i = 0; i < 4; i++) dots += "<i" + (st.pin.length > i ? ' class="f"' : "") + "></i>";
     var keys = [1, 2, 3, 4, 5, 6, 7, 8, 9, "bio", 0, "del"].map(function (k) { return k === "bio" ? "<span></span>" : k === "del" ? '<button data-a="pdel1" aria-label="Delete">' + ic("back", 24) + "</button>" : '<button class="glass" data-a="pk" data-v="' + k + '">' + k + "</button>"; }).join("");
-    return '<div class="lock enter"><div class="logo">' + logo(96) + '</div><h2 style="margin:0">FileReady</h2><p class="mut sm">' + (st.setPin === 3 ? "Enter your current PIN to remove it" : st.setPin ? (st.setPin === 1 ? "Choose a 4-digit PIN" : "Enter it again") : "Enter your PIN") + '</p><div class="dots">' + dots + '</div><div class="pad">' + keys + "</div>" + (st.setPin ? '<button class="mbtn mt2" data-a="pincancel">Cancel</button>' : '<button class="mbtn mt2" data-a="pinforgot">Forgot PIN?</button>') + "</div>";
+    return '<div class="lock enter"><div class="logo">' + logo(96) + '</div><h2 style="margin:0">Final✅️</h2><p class="mut sm">' + (st.setPin === 3 ? "Enter your current PIN to remove it" : st.setPin ? (st.setPin === 1 ? "Choose a 4-digit PIN" : "Enter it again") : "Enter your PIN") + '</p><div class="dots">' + dots + '</div><div class="pad">' + keys + "</div>" + (st.setPin ? '<button class="mbtn mt2" data-a="pincancel">Cancel</button>' : '<button class="mbtn mt2" data-a="pinforgot">Forgot PIN?</button>') + "</div>";
   }
   var SLIDES = [
-    ["Every filing,<br>court-ready.", "FileReady checks PDFs before you file or send them: hidden text under black boxes, Social Security numbers, blank and sideways pages, size limits and more.", "ring"],
+    ["Every filing,<br>court-ready.", "Final✅️ checks PDFs before you file or send them: hidden text under black boxes, Social Security numbers, blank and sideways pages, size limits and more.", "ring"],
     ["Private by design.", "Your documents never leave this device. No accounts, no uploads, no cloud. Add a PIN lock if you want one.", "lock"],
     ["Rules for all 50 states.", "Federal courts, every state and D.C., the USPTO, and data-protection checks for 8 regions, each linked to its source. Plus contract, binder and signature-packet tools for deal work.", "globe"]
   ];
@@ -847,7 +844,7 @@
     if (i < 3) {
       var s = SLIDES[i], art = s[2] === "ring" ? '<div style="position:relative">' + ringSvg(100, 230) + "</div>" : s[2] === "lock" ? '<div style="width:200px;height:200px;border-radius:56px;overflow:hidden;filter:drop-shadow(0 0 40px rgba(78,240,154,.5))">' + logo(200) + "</div>" :
         '<div class="bento" style="width:280px;grid-template-rows:90px 90px"><div class="tile t1"><small>States</small><b style="font-size:3.4rem">51</b></div><div class="tile t2"><small>Regions</small><b>8</b></div><div class="tile t3"><small>Practice areas</small><b>8</b></div></div>';
-      return '<div class="onb enter"><div class="art">' + art + '</div><div class="prog3">' + [0, 1, 2].map(function (k) { return "<i" + (k === i ? ' class="on"' : "") + "></i>"; }).join("") + "</div><h1>" + s[0] + "</h1><p>" + h(s[1]) + '</p><button class="btn" data-a="onext">' + (i < 2 ? "Next" : "Set up FileReady") + '</button><button class="btn2 mt" data-a="oskip" style="color:var(--mut)">Skip</button></div>';
+      return '<div class="onb enter"><div class="art">' + art + '</div><div class="prog3">' + [0, 1, 2].map(function (k) { return "<i" + (k === i ? ' class="on"' : "") + "></i>"; }).join("") + "</div><h1>" + s[0] + "</h1><p>" + h(s[1]) + '</p><button class="btn" data-a="onext">' + (i < 2 ? "Next" : "Set up Final✅️") + '</button><button class="btn2 mt" data-a="oskip" style="color:var(--mut)">Skip</button></div>';
     }
     var areas = Object.keys(R.AREAS).map(function (k) { var a = R.AREAS[k]; return '<button class="glass' + (S.area === k ? " on" : "") + '" data-a="oarea" data-v="' + k + '"><span class="ci gG">' + ic(a.icon, 20, "#04140b") + "</span>" + h(a.name) + "</button>"; }).join("");
     return '<div class="onb enter" style="padding-top:40px"><h1 style="font-size:1.8rem">Set up your practice</h1><p>You can change these any time in Settings.</p>' +
@@ -856,7 +853,7 @@
       '<label class="f">Where you file</label><select class="inp" id="ocourt">' + Object.keys(R.COURTS).map(function (k) { return '<option value="' + k + '"' + (S.court === k ? " selected" : "") + ">" + R.COURTS[k] + "</option>"; }).join("") + "</select>" +
       '<label class="f">State</label><select class="inp" id="ostate">' + Object.keys(R.STATES).sort(function (a, b) { return R.STATES[a].name < R.STATES[b].name ? -1 : 1; }).map(function (k) { return '<option value="' + k + '"' + (S.state === k ? " selected" : "") + ">" + R.STATES[k].name + "</option>"; }).join("") + "</select>" +
       '<label class="f">Global data protection</label><select class="inp" id="oregion">' + Object.keys(R.REGIONS).map(function (k) { return '<option value="' + k + '"' + ((S.region || "none") === k ? " selected" : "") + ">" + R.REGIONS[k].name + "</option>"; }).join("") + "</select>" +
-      '<button class="btn mt2" data-a="ofinish">Start using FileReady</button><p class="disc">FileReady flags common problems. It is not legal advice.</p></div>';
+      '<button class="btn mt2" data-a="ofinish">Start using Final✅️</button><p class="disc">Final✅️ flags common problems. It is not legal advice.</p></div>';
   }
 
   /* ---------- sheets ---------- */
@@ -937,8 +934,8 @@
       html = (s === "issues" ? viewIssues() : s === "viewer" ? viewViewer() : s === "pages" ? viewPages() : s === "search" ? viewSearch() : s === "rules" ? viewRules() : s === "built" ? viewBuilt() : s === "ready" ? viewReady() : s === "packets" ? viewPackets() : s === "checklist" ? viewChecklist() : s === "research" ? viewResearch() : s === "rxpat" ? viewPatent() : s === "rxcase" ? viewCases() : s === "rxrev" ? viewReview() : s === "rxread" ? viewReader() : s === "compare" ? viewCompare() :
         st.tab === "files" ? viewFiles() : st.tab === "exhibits" ? viewBuild() : st.tab === "settings" ? viewSettings() : viewHome()); showNav = true;
     }
-    if (IOS && !STANDALONE && !window.Capacitor && S.onboarded && !(S.pin && !st.unlocked) && !st.setPin && !st.screen && st.tab === "check" && !st.busy && !(function () { try { return localStorage.getItem("fr.iosTip"); } catch (e) { return 1; } })())
-      html += '<div class="iostip glass"><span class="ic gG">' + ic("share", 18, "#04140b") + '</span><div><b>Install on your iPhone</b><small>Tap <b>Share</b> in Safari, then <b>Add to Home Screen</b>. FileReady then opens like an app and works offline.</small></div><button data-a="iostip" aria-label="Close">' + ic("x", 18) + "</button></div>";
+    if (IOS && !STANDALONE && !(window.FC && FC.native()) && S.onboarded && !(S.pin && !st.unlocked) && !st.setPin && !st.screen && st.tab === "check" && !st.busy && !(function () { try { return localStorage.getItem("fr.iosTip"); } catch (e) { return 1; } })())
+      html += '<div class="iostip glass"><span class="ic gG">' + ic("share", 18, "#04140b") + '</span><div><b>Install on your iPhone</b><small>Tap <b>Share</b> in Safari, then <b>Add to Home Screen</b>. Final✅️ then opens like an app and works offline.</small></div><button data-a="iostip" aria-label="Close">' + ic("x", 18) + "</button></div>";
     root.innerHTML = html;
     syncNav(showNav);
     requestAnimationFrame(function () {
@@ -1056,12 +1053,12 @@
     if (a === "scustom") { S.custom = (document.getElementById("custom").value || "").split(/\n/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 60); saveS(); toast("Redaction list saved"); recheck(); return; }
     if (a === "spin") { st.setPin = 1; st.pin = ""; render(); return; }
     if (a === "spinoff") { st.setPin = 3; st.pin = ""; render(); return; }
-    if (a === "pinforgot") return confirmSheet("Forgot your PIN? The only way back in is to erase FileReady on this device: every filing, file and setting. Erase it?", async function () { for (var s2 of ["filings", "blobs", "an"]) await tx(s2, "readwrite", function (o) { o.clear(); }); try { localStorage.removeItem("fr.settings"); localStorage.removeItem("fr.lock"); } catch (e) { } location.reload(); });
+    if (a === "pinforgot") return confirmSheet("Forgot your PIN? The only way back in is to erase Final✅️ on this device: every filing, file and setting. Erase it?", async function () { for (var s2 of ["filings", "blobs", "an"]) await tx(s2, "readwrite", function (o) { o.clear(); }); try { localStorage.removeItem("fr.settings"); localStorage.removeItem("fr.lock"); } catch (e) { } location.reload(); });
     if (a === "sstyle") { S.style = S.style === "classic" ? "aurora" : "classic"; saveS(); applyLook(); render(); return; }
     if (a === "stheme") { S.theme = S.theme === "light" ? "dark" : "light"; saveS(); applyLook(); render(); return; }
     if (a === "sbig") { S.big = !S.big; saveS(); applyLook(); render(); return; }
     if (a === "guide") return openUrl("guide.html");
-    if (a === "site") return openUrl("https://quuxin2-a11y.github.io/fileready/site.html");
+    if (a === "site") return openUrl("https://github.com/justfukkinoff-oss/finalcheck#readme");
     if (a === "reset") return confirmSheet("Delete every filing, file and setting on this device?", async function () { for (var s of ["filings", "blobs", "an"]) await tx(s, "readwrite", function (x) { return x.clear(); }); localStorage.removeItem("fr.settings"); location.reload(); });
     // onboarding
     if (a === "onext") { st.onb++; render(); return; }
@@ -1108,7 +1105,8 @@
     var a = S.pin.split("$"), ok;
     if (a[0] === "p3") ok = eqc(await pbk(p, unhex(a[2]), +a[1]), a[3]);
     else if (a[0] === "p2") ok = eqc(await pbk(p, unhex(a[1]), 210000), a[2]);
-    else ok = eqc(hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("fileready:" + p)))), S.pin);
+    /* "fileready:" is the salt of the pre-rename PIN format, kept so an older PIN still unlocks once. */
+    else { var salts = ["finalcheck:", "fileready:"]; ok = false; for (var si = 0; si < salts.length && !ok; si++) ok = eqc(hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salts[si] + p)))), S.pin); }
     if (ok && (a[0] !== "p3" || +a[1] !== PIN_ITER)) { S.pin = await pinHash(p); saveS(); } /* upgrade older formats */
     return ok;
   }
@@ -1133,13 +1131,7 @@
     if (S.pin && st.unlocked && hiddenAt && Date.now() - hiddenAt > 120000) { st.unlocked = false; closeSheet(); render(); }
   });
   function openUrl(u) {
-    var IAB = plug("InAppBrowser");
-    if (/^https?:/.test(u) && IAB && IAB.openInWebView) {
-      IAB.openInWebView({ url: u, options: { showURL: true, showToolbar: true, clearCache: false, clearSessionCache: false, mediaPlaybackRequiresUserAction: true, closeButtonText: "Back to FileReady", toolbarPosition: 0, showNavigationButtons: true, leftToRight: false, android: { allowZoom: true, hardwareBack: true, pauseMedia: true }, iOS: { allowOverScroll: true, enableViewportScale: true, allowInLineMediaPlayback: false, surpressIncrementalRendering: false, viewStyle: 1, animationEffect: 2, allowsBackForwardNavigationGestures: true } } }).catch(function () { var B2 = plug("Browser"); if (B2) B2.open({ url: u, presentationStyle: "popover" }); });
-      return;
-    }
-    var B = plug("Browser");
-    if (/^https?:/.test(u) && B) { B.open({ url: u }); return; }
+    if (/^https?:/.test(u) && window.FC && FC.openUrl(u)) return;
     if (/^https?:/.test(u)) { window.open(u, "_blank", "noopener"); return; }
     location.href = u;
   }
@@ -1147,13 +1139,13 @@
   /* ---------- start ---------- */
   async function start() {
     applyLook();
-    try { await idb(); } catch (e) { root.innerHTML = '<div class="empty"><h2>Storage is blocked</h2><p>FileReady needs on-device storage. Turn off private browsing and reload.</p></div>'; return; }
+    try { await idb(); } catch (e) { root.innerHTML = '<div class="empty"><h2>Storage is blocked</h2><p>Final✅️ needs on-device storage. Turn off private browsing and reload.</p></div>'; return; }
     await loadFilings();
     if (!window.pdfjsLib) await new Promise(function (r) { window.addEventListener("pdfjs-ready", r, { once: true }); setTimeout(r, 8000); });
     if (!window.pdfjsLib) { root.innerHTML = '<div class="empty"><h2>Could not load the PDF reader</h2><p>Reload the app. If this keeps happening, update your phone’s WebView.</p></div>'; return; }
     render(true);
     var f = cur(); if (f && f.files.length && !f.result) runCheck(true);
-    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) window.Capacitor.Plugins.App.addListener("backButton", function () { if (document.querySelector(".sheetbg")) return closeSheet(); if (st.screen) { st.screen = null; render(); } else if (st.tab !== "check") { st.tab = "check"; render(); } else window.Capacitor.Plugins.App.exitApp(); });
+    if (window.FC) FC.onBack(function () { if (document.querySelector(".sheetbg")) return closeSheet(); if (st.screen) { st.screen = null; render(); } else if (st.tab !== "check") { st.tab = "check"; render(); } else FC.exit(); });
   }
   start();
 })();
