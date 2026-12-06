@@ -56,11 +56,21 @@
   function when(t) { var d = new Date(t); return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + ", " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); }
 
   /* ---------- settings ---------- */
-  var DEF = { onboarded: false, name: "", court: "state", state: "TX", area: "civil", region: "none", custom: [], over: {}, theme: "dark", style: "aurora", labs: false, big: false, pin: "",
-    ex: { style: "A", word: "Exhibit", covers: true, stamp: true, index: true, bookmarks: true, scrub: true, split: false, binder: false, checklist: true },
+  var DEF = { onboarded: false, name: "", court: "state", state: "TX", area: "criminal", region: "none", custom: [], over: {}, theme: "dark", style: "aurora", big: false, pin: "",
+    ex: { style: "A", word: "Exhibit", covers: true, stamp: true, index: true, bookmarks: true, scrub: true, split: false },
     bates: { on: true, prefix: "", start: 1, digits: 6, pos: "right" } };
   var S = load();
-  function load() { try { var s = JSON.parse(localStorage.getItem("fr.settings") || "{}"); var o = Object.assign({}, DEF, s); o.ex = Object.assign({}, DEF.ex, s.ex || {}); o.bates = Object.assign({}, DEF.bates, s.bates || {}); o.over = s.over || {}; return o; } catch (e) { return JSON.parse(JSON.stringify(DEF)); } }
+  function load() {
+    try {
+      var s = JSON.parse(localStorage.getItem("fr.settings") || "{}"), o = Object.assign({}, DEF, s);
+      o.ex = Object.assign({}, DEF.ex, s.ex || {}); o.bates = Object.assign({}, DEF.bates, s.bates || {}); o.over = s.over || {};
+      /* Older installs may point at a practice area or court this version no longer has. */
+      if (!R.AREAS[o.area]) o.area = "criminal";
+      if (!R.COURTS[o.court]) o.court = "federal";
+      delete o.ex.binder; delete o.ex.checklist;
+      return o;
+    } catch (e) { return JSON.parse(JSON.stringify(DEF)); }
+  }
   function saveS() { try { localStorage.setItem("fr.settings", JSON.stringify(S)); } catch (e) { /* storage full */ } }
   function prof() { return R.profile(S); }
   function applyLook() { var c = document.documentElement.classList; c.toggle("light", S.theme === "light"); c.toggle("aurora", S.theme !== "light" && S.style !== "classic"); c.toggle("big", !!S.big); var m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = S.theme === "light" ? "#f2f4f8" : "#07080c"; }
@@ -82,7 +92,7 @@
   async function blob(key) { var b = await get("blobs", key); return b ? new Uint8Array(b) : null; }
 
   /* ---------- runtime state ---------- */
-  var st = { tab: "check", screen: null, fid: null, filings: [], an: {}, busy: "", pct: 0, sel: {}, unlocked: false, filter: "all", q: "", onb: 0, view: null, last: null, packets: null, pin: "" };
+  var st = { tab: "check", screen: null, fid: null, filings: [], an: {}, busy: "", pct: 0, sel: {}, unlocked: false, filter: "all", q: "", onb: 0, view: null, last: null, pin: "" };
   function cur() { return st.filings.filter(function (f) { return f.id === st.fid; })[0] || null; }
   function curV(file) { return file.versions[file.versions.length - 1]; }
   async function saveF(f) { f.updated = Date.now(); await put("filings", f); }
@@ -125,8 +135,21 @@
   function score(r) { if (!r) return 0; var bad = r.must * 3 + r.should, good = r.passed.length * 2; return r.must + r.should === 0 ? 100 : Math.max(5, Math.min(97, Math.round(100 * good / (good + bad)))); }
 
   /* ---------- files ---------- */
-  var picker = document.createElement("input"); picker.type = "file"; picker.accept = "application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"; picker.multiple = true; picker.style.display = "none"; document.body.appendChild(picker);
-  picker.addEventListener("change", function () { var fl = [].slice.call(picker.files || []); picker.value = ""; if (fl.length) addFiles(fl); });
+  var picker = document.createElement("input"); picker.type = "file"; picker.accept = ".pdf,.docx,.txt,.text,.md,.markdown,.csv,.tsv,application/pdf,text/plain,text/markdown,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document"; picker.multiple = true; picker.style.display = "none"; document.body.appendChild(picker);
+  /* Read the picked bytes immediately, then clear the input: clearing first can
+     leave the File handles empty, which produced zero-byte uploads. */
+  picker.addEventListener("change", async function () {
+    var fl = [].slice.call(picker.files || []);
+    picker.value = "";
+    if (!fl.length) return;
+    var list = [];
+    for (var i = 0; i < fl.length; i++) {
+      var f = fl[i], buf = null;
+      try { buf = new Uint8Array(await f.arrayBuffer()); } catch (e) { buf = new Uint8Array(0); }
+      list.push({ name: f.name, bytes: buf });
+    }
+    addFiles(list);
+  });
   async function newFiling(name) { var f = { id: uid(), name: name || "New filing " + new Date().toLocaleDateString(), created: Date.now(), updated: Date.now(), files: [], outputs: [], log: [], dismissed: {} }; await saveF(f); st.filings.unshift(f); st.fid = f.id; return f; }
   function persist() { try { if (navigator.storage && navigator.storage.persist && !nativeApp()) navigator.storage.persist(); } catch (e) { } }
   async function addFiles(list) {
@@ -135,8 +158,17 @@
     for (var i = 0; i < list.length; i++) {
       var it = list[i], bytes = it.bytes || new Uint8Array(await it.arrayBuffer()), name = it.name || "Document.pdf";
       var kind = /\.docx$/i.test(name) || E.isDocx(bytes) ? "docx" : "pdf";
-      if (kind === "pdf" && !/\.pdf$/i.test(name) && !(bytes[0] === 37 && bytes[1] === 80)) { toast(name + " is not a PDF or Word file"); continue; }
-      if (kind === "docx" && /\.doc$/i.test(name)) { toast("Save " + name + " as .docx first"); continue; }
+      var plain = E.textKind(name) && kind === "pdf";
+      if (/\.[dD][oO][cC]$/.test(name)) { toast("Save " + name + " as .docx first"); continue; }
+      if (!plain && kind === "pdf" && !/\.pdf$/i.test(name) && !(bytes[0] === 37 && bytes[1] === 80)) { toast(name + " is not a PDF, Word, text, Markdown or CSV file"); continue; }
+      if (plain) {
+        /* Text, Markdown and CSV are laid out as pages, so every check and the
+           filing build work the same way they do for PDFs. */
+        var base = name.replace(/\.[^.]+$/, "");
+        st.busy = "Reading " + name; render();
+        bytes = await E.textToPdf(bytes, name, base);
+        name = clean(base) + ".pdf";
+      }
       var key = uid(); await put("blobs", bytes, key);
       var n = kind === "docx" ? (await E.analyzeDocx(bytes, {})).pages.length : await E.pageCount(bytes);
       var role = it.role || (!f.files.some(function (x) { return x.role === "main"; }) && /motion|petition|brief|complaint|answer|agreement|contract|application|response|reply/i.test(name) ? "main" : "exhibit");
@@ -295,14 +327,14 @@
     if (!files.length) { st.busy = ""; render(); return toast("Add PDFs to build. Save Word files as PDF first."); }
     var b = S.bates, ex = S.ex, steps = files.length + 4, n = 0;
     try {
-      var r = await E.build(files, { style: ex.binder ? "1" : ex.style, word: ex.binder ? "Tab" : (ex.word || "Exhibit"), covers: ex.covers, stamp: ex.stamp && !ex.binder, index: ex.index, bookmarks: ex.bookmarks, scrub: ex.scrub, binder: ex.binder, checklist: ex.binder && ex.checklist ? clRows(f) : null,
-        bates: { on: b.on, prefix: b.prefix || initials(f.name), start: +b.start || 1, digits: +b.digits || 6, pos: b.pos }, title: ex.binder ? "Closing set - " + f.name : f.name },
+      var r = await E.build(files, { style: ex.style, word: ex.word || "Exhibit", covers: ex.covers, stamp: ex.stamp, index: ex.index, bookmarks: ex.bookmarks, scrub: ex.scrub,
+        bates: { on: b.on, prefix: b.prefix || initials(f.name), start: +b.start || 1, digits: +b.digits || 6, pos: b.pos }, title: f.name },
         function (m) { st.busy = m; n++; st.pct = Math.min(.95, n / steps); var t = document.getElementById("busyt"); if (t) t.textContent = m; setPct(); });
-      var base = clean(f.name) + (ex.binder ? " - closing set" : " - filing");
+      var base = clean(f.name) + " - filing";
       if (ex.split && p.maxMB && r.bytes.length > p.maxMB * 1048576) {
         st.busy = "Splitting to " + p.maxMB + " MB"; var parts = await E.split(r.bytes, p.maxMB);
         for (var k = parts.length - 1; k >= 0; k--) await addOutput(f, parts[k], base + " part " + (k + 1) + " of " + parts.length + ".pdf", "filing", null);
-      } else await addOutput(f, r.bytes, base + ".pdf", ex.binder ? "binder" : "filing", r.pages);
+      } else await addOutput(f, r.bytes, base + ".pdf", "filing", r.pages);
       st.last = { pages: r.pages, bates: b.on ? (b.prefix || initials(f.name)) + pad(+b.start || 1, b.digits) + " - " + (b.prefix || initials(f.name)) + pad(r.batesEnd, b.digits) : "", exhibits: r.exhibits.length, size: r.bytes.length };
       st.busy = ""; st.screen = "built"; buzz("ok"); render(); celebrate();
     } catch (e) { st.busy = ""; render(); toast("Build failed: " + (e.message || e)); }
@@ -316,92 +348,7 @@
     var o = await addOutput(f, bytes, clean(f.name) + " - check report.pdf", "report", null);
     st.busy = ""; st.tab = "exhibits"; st.screen = null; render(); buzz("ok"); share(bytes, o.name);
   }
-  async function packets() {
-    var f = cur(); if (!f) return; st.busy = "Finding signature pages"; render();
-    var p = prof(), arr = [];
-    var vk = {};
-    for (var i = 0; i < f.files.length; i++) { var x = f.files[i]; if (x.kind === "docx") continue; vk[x.id] = curV(x).key; arr.push({ id: x.id, name: x.name, label: x.label, bytes: await blob(curV(x).key), analysis: await analysisFor(x, p) }); }
-    var res = await E.sigPackets(arr), sg = [];
-    for (var k = res.length - 1; k >= 0; k--) { var o = await addOutput(f, res[k].bytes, "Signature packet - " + res[k].signer + ".pdf", "packet", res[k].pages + 1); sg.unshift({ name: res[k].signer, items: res[k].items, out: o.id, signed: null }); }
-    f.sig = { at: Date.now(), vk: vk, signers: sg };
-    syncChecklist(f); f.checklist.forEach(function (c) { var t = sigCount(f, c.fileId); if (t.total && c.status === "To do") c.status = "Waiting"; });
-    await saveF(f); st.busy = ""; st.screen = "packets"; buzz("ok"); render();
-  }
-
-  /* ---------- signed pages back into documents ---------- */
-  var sigPicker = document.createElement("input"); sigPicker.type = "file"; sigPicker.accept = "application/pdf,.pdf"; sigPicker.style.display = "none"; document.body.appendChild(sigPicker);
-  sigPicker.addEventListener("change", async function () {
-    var fl = sigPicker.files && sigPicker.files[0]; sigPicker.value = ""; var f = cur(); if (!fl || !f || !f.sig) return;
-    var sgn = f.sig.signers[st.sigFor]; if (!sgn) return;
-    st.busy = "Matching signed pages"; render();
-    try {
-      var bytes = new Uint8Array(await fl.arrayBuffer()), key = uid(); await put("blobs", bytes, key);
-      var m = await E.matchSigned(bytes, sgn.items);
-      sgn.signed = { key: key, name: fl.name, pages: m.pages, map: m.map, at: Date.now() };
-      log(f, "Signed pages received from " + sgn.name); await saveF(f);
-      var got = m.map.filter(Boolean).length; st.busy = ""; render(); buzz("ok");
-      toast(got + " of " + sgn.items.length + " pages matched" + (m.byFooter ? " by page footer" : " by page order") + ". Check below.");
-    } catch (e) { st.busy = ""; render(); toast("Could not read that PDF: " + (e.message || e)); }
-  });
-  function sigCount(f, fileId) {
-    var t = { total: 0, got: 0 }; if (!f.sig || !fileId) return t;
-    f.sig.signers.forEach(function (sg) { sg.items.forEach(function (it, k) { if (it.fileId !== fileId) return; t.total++; if (sg.signed && sg.signed.map[k]) t.got++; }); });
-    return t;
-  }
-  async function assemble() {
-    var f = cur(); if (!f || !f.sig) return;
-    var by = {}, n = 0;
-    f.sig.signers.forEach(function (sg) { if (!sg.signed) return; sg.items.forEach(function (it, k) { var pgn = sg.signed.map[k]; if (!pgn) return; (by[it.fileId] = by[it.fileId] || []).push({ page: it.page, key: sg.signed.key, srcPage: pgn }); n++; }); });
-    var ids = Object.keys(by); if (!ids.length) return toast("Add a signed packet first");
-    st.busy = "Putting signed pages into documents"; render();
-    var cache = {}, done = 0, warn = 0;
-    try {
-      for (var i = 0; i < ids.length; i++) {
-        var file = byId(ids[i]); if (!file) continue;
-        if (f.sig.vk[file.id] && f.sig.vk[file.id] !== curV(file).key) warn++;
-        var reps = by[ids[i]];
-        for (var j = 0; j < reps.length; j++) reps[j].bytes = cache[reps[j].key] || (cache[reps[j].key] = await blob(reps[j].key));
-        var out = await E.insertSigned(await blob(curV(file).key), reps), sc = sigCount(f, file.id);
-        await newVersion(f, file, out, "Signed pages added (" + sc.got + " of " + sc.total + ")");
-        f.sig.vk[file.id] = curV(file).key;
-        await addOutput(f, out, (file.label || file.name).replace(/\.pdf$/i, "") + (sc.got === sc.total ? " - executed" : " - partly signed") + ".pdf", "executed", curV(file).pages);
-        var c = (f.checklist || []).filter(function (x) { return x.fileId === file.id; })[0]; if (c && sc.got === sc.total) c.status = "Done";
-        done++;
-      }
-      await saveF(f); st.busy = ""; render(); buzz("ok"); celebrateSoft();
-      toast(done + " document" + (done === 1 ? "" : "s") + " updated with " + n + " signed page" + (n === 1 ? "" : "s") + (warn ? ". Some files changed after packets were made: check page order." : ""));
-    } catch (e) { st.busy = ""; render(); toast("Could not update: " + (e.message || e)); }
-  }
-  function celebrateSoft() { var m = document.querySelector("main"); if (!m) return; m.classList.remove("flash"); void m.offsetWidth; m.classList.add("flash"); }
-
-  /* ---------- closing checklist ---------- */
-  function syncChecklist(f) {
-    f.checklist = f.checklist || [];
-    var ids = f.files.map(function (x) { return x.id; });
-    f.checklist = f.checklist.filter(function (c) { return !c.fileId || ids.indexOf(c.fileId) >= 0; });
-    f.files.forEach(function (x) { if (!f.checklist.some(function (c) { return c.fileId === x.id; })) f.checklist.push({ id: uid(), fileId: x.id, title: x.label || x.name, who: "", status: "To do" }); });
-    var fileItems = f.files.map(function (x) { return f.checklist.filter(function (c) { return c.fileId === x.id; })[0]; }), custom = f.checklist.filter(function (c) { return !c.fileId; });
-    f.checklist = fileItems.concat(custom);
-  }
-  function clTab(f, c) {
-    if (!c.fileId) return "";
-    var x = byId(c.fileId); if (!x || x.kind === "docx") return "";
-    if (x.role === "main") return "Lead";
-    var ex = f.files.filter(function (y) { return y.role !== "main" && y.kind !== "docx"; });
-    return E.label("1", ex.indexOf(x));
-  }
-  function clRows(f) {
-    syncChecklist(f);
-    return f.checklist.map(function (c) { var sc = sigCount(f, c.fileId), x = c.fileId ? byId(c.fileId) : null; return { tab: clTab(f, c), title: x ? (x.label || x.name) : c.title, who: c.who, status: c.status, sig: sc.total ? sc.got + " of " + sc.total : "" }; });
-  }
-  async function checklistShare() {
-    var f = cur(); if (!f) return;
-    var bytes = await E.checklistPdf(clRows(f), "Closing checklist - " + f.name);
-    var o = await addOutput(f, bytes, clean(f.name) + " - closing checklist.pdf", "report", null);
-    share(bytes, o.name);
-  }
-
-  /* ---------- research: patents, cases, filing review ---------- */
+  /* ---------- research: case law and filing review ---------- */
   var X = window.FRX;
   function rkey(k) { var own = (S.keys || {})[k]; if (own) return { key: own, own: true }; var b = (window.FR_KEYS || {})[k]; return b ? { key: b, own: false } : null; }
   async function fileText(fileId) { var f = cur(), x = f && byId(fileId); if (!x) return ""; var a = await analysisFor(x, prof()); return (a.pages || []).map(function (pg) { return pg.text || ""; }).join("\n\n"); }
@@ -414,15 +361,15 @@
   /* Example prompts (fictional), so people can see how the research tools work. */
   var RX_EX = {
     rxcase: [
-      ["Non-compete", "Former employee in Austin joined a competitor. The employer sues for breach of a non-compete agreement and trade secret misappropriation. We think the non-compete is unreasonable in time and area."],
-      ["Slip and fall", "Tenant slipped on an icy outdoor stairway at an apartment complex in Dallas. The landlord knew about the broken gutter for weeks and did nothing. Premises liability claim."],
-      ["Contract notice", "Software customer says the vendor terminated the license without the 30-day written notice the contract requires. Breach of contract and lost profits."],
-      ["Car search", "Police searched a car without a warrant after a traffic stop for a broken taillight and found evidence. Motion to suppress under the Fourth Amendment."]
+      ["Traffic stop search", "Officers stopped the car for a broken taillight, ordered the driver out, and searched the trunk without a warrant or consent. A handgun was found and charged. We are moving to suppress under the Fourth Amendment."],
+      ["Ineffective assistance", "Trial counsel never filed the suppression motion we asked for, never interviewed the alibi witness, and the client pleaded guilty. Post-conviction claim for ineffective assistance of counsel under Strickland."],
+      ["Withheld evidence", "The State had a lab report that excluded the defendant and a statement from the actual shooter. Neither was produced before trial. Brady and Napue claim, raised in a state post-conviction petition."],
+      ["Sentencing enhancement", "The court used a 1998 conviction to enhance the sentence, but the plea in that case was uncounseled and the record is silent on the waiver. Challenge to the enhancement on due process grounds."]
     ],
     rxrev: [
-      ["Their motion (no signature)", "IN THE DISTRICT COURT OF TRAVIS COUNTY, TEXAS\nCause No. D-1-GN-26-000000\nACME ROOFING LLC, Plaintiff, v. BLUE OAK HOMES INC., Defendant.\n\nPLAINTIFF'S MOTION TO COMPEL\n\nPlaintiff asks the Court to compel Defendant to produce the documents listed in Exhibit A within ten days. Defendant has not responded to Plaintiff's requests for production served on March 3, 2026.\n\nWHEREFORE, Plaintiff requests that the Court grant this motion."],
-      ["Their petition (no Rule 47)", "IN THE DISTRICT COURT OF HARRIS COUNTY, TEXAS\nCause No. 2026-00000\nJORDAN LEE, Plaintiff, v. RIVERSIDE STORAGE LLC, Defendant.\n\nPLAINTIFF'S ORIGINAL PETITION\n\nPlaintiff sues Defendant for breach of contract. Defendant agreed to store Plaintiff's furniture and lost it. Plaintiff seeks damages, costs and fees.\n\nWHEREFORE, Plaintiff prays for judgment against Defendant.\n\nRespectfully submitted,\n/s/ Sam Rivera, Attorney for Plaintiff"],
-      ["Our declaration (not sworn)", "IN THE UNITED STATES DISTRICT COURT FOR THE WESTERN DISTRICT OF TEXAS\nCivil Action No. 1:26-cv-00000\n\nDECLARATION OF ALEX MORGAN\n\nI, Alex Morgan, state as follows: I am the operations manager of the plaintiff company. On May 1, 2026, I received the shipment described in Exhibit C. The goods were damaged.\n\nSigned on May 20, 2026.\n/s/ Alex Morgan"]
+      ["Their motion (no signature)", "IN THE DISTRICT COURT OF OKLAHOMA COUNTY, OKLAHOMA\nCase No. CF-2026-0000\nSTATE OF OKLAHOMA, Plaintiff, v. DANA R. HALE, Defendant.\n\nSTATE'S MOTION TO CONTINUE\n\nThe State asks the Court to continue the preliminary hearing set for March 12, 2026, because the assigned prosecutor is unavailable. Defense counsel objects.\n\nRespectfully submitted,\nAssistant District Attorney"],
+      ["Petition (not sworn)", "IN THE UNITED STATES DISTRICT COURT FOR THE WESTERN DISTRICT OF OKLAHOMA\nCase No. CIV-26-0000\n\nDANA R. HALE, Petitioner, v. JANE DOE, Warden, Respondent.\n\nPETITION FOR WRIT OF HABEAS CORPUS\n\nPetitioner was convicted in Oklahoma County in 2019 and sentenced to 25 years. The conviction rested on a warrantless search of a locked shed.\n\nWHEREFORE, Petitioner asks the Court to vacate the conviction.\n\nRespectfully submitted, Dana R. Hale"],
+      ["Our brief (no record cites)", "IN THE COURT OF CRIMINAL APPEALS OF THE STATE OF OKLAHOMA\nCase No. F-2026-000\n\nDANA R. HALE, Appellant, v. THE STATE OF OKLAHOMA, Appellee.\n\nBRIEF OF APPELLANT\n\nThe trial court erred when it admitted the confession. The interrogation lasted nine hours and the officers ignored the request for a lawyer. The error was not harmless.\n\nRespectfully submitted,\n/s/ Alex Morgan, Attorney for Appellant"]
     ]
   };
   function exBlock(kind) {
@@ -432,27 +379,11 @@
   }
   function viewResearch() {
     function card(a, icn, col, t, s, tag) { return '<button class="rxc glass" data-a="' + a + '"><span class="ic ' + col + '">' + ic(icn, 24, "#0b0d12") + '</span><span class="tx"><b>' + t + (tag ? '<span class="beta">' + tag + "</span>" : "") + "</b><small>" + s + "</small></span>" + ic("chev", 18) + "</button>"; }
-    return header("Research", "Patents, case law and filing review", "", true) + '<main class="enter">' +
+    return header("Research", "Case law and filing review", "", true) + '<main class="enter">' +
       card("rxrev", "eye", "gO", "Review a filing", "Find mistakes in the other side's filing, or in yours before you file, with options and rule citations.", "BETA") +
       card("rxcase", "book", "gG", "Find similar cases", "Describe your case or use a document; get court opinions with similar issues.", "BETA") +
-      (S.labs ? card("rxpat", "spark", "gP", "Patent check before filing", "Compare your draft with published U.S. patents and applications, with an overlap score for each.", "LABS") : "") +
-      '<p class="xs mut" style="margin:4px 4px 0">Beta tools are new: check every result.' + (S.labs ? " Labs tools are turned on in Settings." : "") + "</p>" +
-      '<p class="disc">Research tools give information, not legal advice. Overlap scores compare wording only and are not a legal opinion on patentability or infringement. Confirm every case and rule before relying on it.</p></main>';
-  }
-  function viewPatent() {
-    var r = st.rx || {}, P = r.pat;
-    var top = '<div class="glass list mt" style="padding:12px 16px">' + filePicker("rxf", r.file) + '<label class="f">Or paste the description and claims</label><textarea class="inp" id="rxt" rows="5" placeholder="Title, abstract and claims of your invention">' + h(r.text || "") + '</textarea><button class="btn mt" data-a="rxpread">' + ic("search", 19, "#04140b", 2.4) + "Read my invention</button></div>";
-    if (!P) return header("Patent check", "Before you file", "", true) + '<main class="enter">' + top + '<p class="disc">Searches published U.S. patents and applications (USPTO Open Data Portal). Information only, not legal advice.</p></main>';
-    var kw = P.keys.map(function (k, i) { return '<button class="chip on" data-a="rxkw" data-v="' + i + '">' + h(k) + " ×</button>"; }).join("");
-    var res = (r.results || []).map(function (x, i) { return '<div class="rxr glass"><div style="display:flex;gap:10px;align-items:flex-start"><div style="flex:1;min-width:0"><b>' + h(x.title) + '</b><small class="mut">' + h([x.number, x.who, x.granted ? "granted " + x.granted : x.filed ? "filed " + x.filed : "", x.status].filter(Boolean).join(" · ")) + "</small></div></div>" + pct(x.score) + '<button class="lnk sm" data-a="rxpread1" data-v="' + i + '">Read the claims and compare ' + ic("chev", 13) + "</button>" + "</div>"; }).join("");
-    var hi = (r.results || [])[0], g = hi ? X.band(hi.score) : null;
-    var verdict = hi ? '<div class="hero glass" style="padding:16px"><span class="pill">' + ic("info", 14) + " Closest match " + hi.score + '%</span><h2 style="font-size:1.15rem">' + (g === "high" ? "A close reference exists. Review it before filing." : g === "medium" ? "Some overlap. Make sure your claims cover what is new." : "No close wording found in these results.") + '</h2><p class="mut sm" style="margin:4px 0 0">' + (g === "low" ? "A low score is not a clearance: wording can differ while the idea is the same. A professional search is still recommended." : "Compare its claims with yours element by element, and consider narrowing your claims to the features that are new.") + "</p></div>" : "";
-    var guide = '<div class="sec"><b>Timing and options</b></div><div class="glass list">' + X.PATENT_GUIDE.map(function (gd) { return '<div class="li"><span class="tx"><b>' + h(gd[0]) + "</b><small>" + h(gd[1]) + "</small></span></div>"; }).join("") + "</div>";
-    return header("Patent check", P.title || "Your invention", "", true) + '<main class="enter">' +
-      '<div class="glass list" style="padding:12px 16px"><b>' + (P.claims ? P.claims + " claims found (" + P.indep + " independent)" : "No numbered claims found; using the whole text") + '</b><label class="f">Search words (tap to remove)</label><div class="chips" style="flex-wrap:wrap">' + kw + '</div><input class="inp mt" id="rxadd" placeholder="Add a word and tap Search"></div>' +
-      sentNote("the USPTO") + '<button class="btn mt" data-a="rxpsearch">' + ic("search", 19, "#04140b", 2.4) + 'Search USPTO</button>' + keyNote("uspto", "USPTO") +
-      (r.err ? '<div class="note glass mt">' + h(r.err) + "</div>" : "") + verdict + (res ? '<div class="sec"><b>Closest results</b><span class="xs mut">' + r.results.length + " found</span></div>" + res : "") + guide +
-      '<button class="btn2 glass mt" data-a="rxreset">Check another invention</button><p class="disc">Overlap compares the words of your draft with the title and any summary the USPTO returns, not the full claims. It is not a legal opinion on novelty, obviousness or infringement. Talk to a registered patent attorney or agent before filing.</p></main>';
+      '<p class="xs mut" style="margin:4px 4px 0">Beta tools are new: check every result.</p>' +
+      '<p class="disc">Research tools give information, not legal advice. Match scores compare wording only. Confirm every case and rule, and check that a case is still good law, before relying on it.</p></main>';
   }
   function viewCases() {
     var r = st.rx || {}, C = r.cs;
@@ -481,7 +412,7 @@
       '<div class="hero glass" style="padding:16px"><span class="pill">' + ic(d.kind === "case" ? "book" : "spark", 14) + " " + h(d.meta || "") + "</span>" + (d.score != null ? '<h2 style="font-size:1.1rem">Wording overlap with ' + (d.kind === "case" ? "your case" : "your claims") + "</h2>" + pct(d.score) : "") + (d.note ? '<p class="mut sm" style="margin:6px 0 0">' + h(d.note) + "</p>" : "") + "</div>" +
       (d.kind === "case" ? '<div class="row2 mt"><button class="btn2 glass" data-a="rxcopy">' + ic("file", 18) + 'Copy citation</button><button class="btn2 glass" data-a="rxfindin">' + ic("search", 18) + "Find in text</button></div>" : '<button class="btn2 glass mt" data-a="rxfindin">' + ic("search", 18) + "Find in text</button>") +
       '<article class="reader glass mt">' + (paras.length ? paras.map(function (p) { return "<p>" + hl(h(p.trim())) + "</p>"; }).join("") : '<p class="mut">No text available for this record.</p>') + "</article>" +
-      '<p class="disc">' + (d.kind === "case" ? "Text from CourtListener (Free Law Project). Check that the case is still good law and applies in your court before citing it." : "Claims text from the USPTO file record, read on this phone. Compare claims element by element with a registered patent attorney or agent.") + " Not legal advice.</p></main>";
+      '<p class="disc">Text from CourtListener (Free Law Project). Check that the case is still good law and applies in your court before citing it. Not legal advice.</p></main>';
   }
   function hl(t) { var w = (st.rx && st.rx.doc && st.rx.doc.find) || ""; if (!w || w.length < 3) return t; var esc = h(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); return t.replace(new RegExp("(" + esc + ")", "gi"), "<mark>$1</mark>"); }
   async function rxOpenCase(i) {
@@ -491,40 +422,14 @@
     catch (e) { r.err = "Could not load the opinion: " + (e.message || e); }
     st.busy = ""; render(true);
   }
-  async function rxOpenPatent(i) {
-    var r = st.rx, x = r.results[i], k = rkey("uspto"); if (!k) return toast("Add a USPTO key in Settings");
-    st.busy = "Getting the claims"; render();
-    try {
-      var c = await X.patentClaims(x.app, k.key), a = await E.analyze(c.bytes, { types: [] }), text = (a.pages || []).map(function (p) { return p.text; }).join("\n\n");
-      if (text.replace(/\s/g, "").length < 120) {
-        st.busy = "Reading the scanned claims"; render();
-        var w = await getOcr(), n = Math.min((a.pages || []).length, 8), pg = []; for (var q = 1; q <= n; q++) pg.push(q);
-        var o2 = await E.ocr(c.bytes, pg, async function (canvas) { var rr = await w.recognize(canvas); var ws = (rr && rr.data && rr.data.words) || []; return ws.filter(function (z) { return z.confidence > 35; }).map(function (z) { return { text: z.text, x0: z.bbox.x0, y0: z.bbox.y0, x1: z.bbox.x1, y1: z.bbox.y1 }; }); });
-        var a2 = await E.analyze(o2, { types: [] }); text = (a2.pages || []).map(function (p) { return p.text; }).join("\n\n");
-      }
-      r.doc = { kind: "patent", title: x.title, meta: [x.number, x.who, c.date ? "claims dated " + String(c.date).slice(0, 10) : ""].filter(Boolean).join(" · "), text: text.replace(/(\s)(\d{1,3}\s*\.\s+(?:A|An|The)\b)/g, "\n\n$2"), score: X.overlap(r.pat.focus, text, r.pat.keys), note: "Compares the wording of your claims with these claims." };
-      r.from = "rxpat"; st.screen = "rxread";
-    } catch (e) { r.err = "Could not get the claims: " + (e.message || e) + ". The USPTO may not have a claims document for this record."; }
-    st.busy = ""; render(true);
-  }
   async function rxRead(kind) {
     var sel = document.getElementById("rxf"), ta = document.getElementById("rxt"), cs = document.getElementById("rxc");
     var r = st.rx = st.rx || {}; r.file = sel ? sel.value : ""; r.text = ta ? ta.value : ""; r.err = ""; r.results = null; if (cs) r.court = cs.value;
     var text = r.file ? await fileText(r.file) : r.text;
     if (!text || text.trim().length < 40) return toast(r.file ? "No readable text in that file. Run text recognition first." : "Add a file or paste more text");
-    if (kind === "pat") { var P = X.readPatent(text); r.pat = { title: P.title, claims: P.claims.length, indep: P.independent.length, keys: P.keywords.slice(0, 8), focus: P.focus }; }
-    else if (kind === "case") { var c = X.readCase(text); r.cs = { issues: c.issues, keys: c.keywords, q: X.caseQuery(c.issues, c.keywords), focus: text.slice(0, 8000) }; }
+    if (kind === "case") { var c = X.readCase(text); r.cs = { issues: c.issues, keys: c.keywords, q: X.caseQuery(c.issues, c.keywords), focus: text.slice(0, 8000) }; }
     else { var f = cur(), iss = []; if (r.file && f && f.result) iss = f.result.issues.filter(function (x) { return x.file === r.file; }); r.rev = X.review(text, r.side || "theirs", iss, { court: S.court, state: S.state }); }
     buzz(); render(true);
-  }
-  async function rxPatSearch() {
-    var r = st.rx, P = r.pat, add = document.getElementById("rxadd"); if (add && add.value.trim()) { P.keys.push(add.value.trim().toLowerCase()); add.value = ""; }
-    var k = rkey("uspto"); if (!k) { r.err = "No USPTO key yet. Add one in Settings → Online research."; return render(); }
-    if (!P.keys.length) return toast("Add at least one search word");
-    st.busy = "Searching USPTO"; render();
-    try { var list = await X.patents(P.keys, k.key); list.forEach(function (x) { x.score = X.overlap(P.focus, x.title + " " + (x.abstract || ""), P.keys); }); list.sort(function (a, b) { return b.score - a.score; }); r.results = list.slice(0, 25); r.err = list.length ? "" : "No results. Try fewer or broader words."; }
-    catch (e) { r.err = "Search failed: " + (e.message || e); }
-    st.busy = ""; render(true);
   }
   async function rxCaseSearch() {
     var r = st.rx, C = r.cs, q = document.getElementById("rxq"); if (q) C.q = q.value.trim();
@@ -598,8 +503,8 @@
     if (!f || !f.files.length) {
       return header("Final✅️", greet(), '<button class="ib glass" data-a="tab" data-v="settings" aria-label="Settings">' + ic("user", 22) + "</button>") +
         '<main class="enter"><div class="empty"><div class="art"><div style="width:150px;height:150px;border-radius:40px;overflow:hidden;filter:drop-shadow(0 0 34px rgba(78,240,154,.5))">' + logo(150) + "</div></div>" +
-        "<h2>Add your first filing</h2><p>Drop in the PDFs you plan to file or send. Final✅️ checks them against " + h(p.packShort) + " rules and fixes what it can, right on this phone.</p>" +
-        '<button class="btn" data-a="pick">' + ic("plus", 20, "#04140b", 2.6) + 'Add PDFs</button><div class="row2 mt"><button class="btn2 glass" data-a="demo" data-v="court">' + ic("scale", 18) + 'Court demo</button><button class="btn2 glass" data-a="demo" data-v="deal">' + ic("brief", 18) + "Deal demo</button></div>" + researchCard() +
+        "<h2>Add your first filing</h2><p>Add PDFs, Word files, text, Markdown or CSV. Final✅️ checks them against " + h(p.packShort) + " rules and fixes what it can, right on this phone.</p>" +
+        '<button class="btn" data-a="pick">' + ic("plus", 20, "#04140b", 2.6) + 'Add files</button>' + researchCard() +
         '<p class="xs mut" style="margin-top:22px">' + ic("lock", 13) + " Files never leave this device.</p></div>" + filingList() + "</main>";
     }
     var r = f.result, pct = score(r), top = r ? r.issues.slice(0, 3) : [];
@@ -611,14 +516,19 @@
     return header("Good " + daypart() + (S.name ? ", " + S.name.split(" ")[0] : ""), today() + " · On-device only", '<button class="ib glass" data-a="tab" data-v="settings" aria-label="Settings">' + ic("user", 22) + (r && r.must ? '<i class="dot"></i>' : "") + "</button>") +
       '<main class="enter"><button class="search glass" data-a="search">' + ic("search", 20) + "Search all exhibits<kbd>" + (r ? r.pages + " pages" : "") + "</kbd></button>" +
       '<div class="hero glass mt2"><div class="top">' + ringSvg(pct) + '<div style="min-width:0"><button class="pill" data-a="rules">' + ic("shield", 14, "currentColor", 2.4) + h(p.packShort + " · " + shortArea(p.areaName)) + '</button><h2><button data-a="rename" style="text-align:left">' + h(f.name) + "</button></h2><div class=\"mut sm\">" + f.files.length + " file" + (f.files.length > 1 ? "s" : "") + (r ? " · checked " + when(r.at) : "") + "</div></div></div>" + bento + "</div>" +
-      '<div class="sec"><b>Quick actions</b></div><div class="qa">' + qa("spark", "Fix all", "fixall", "gG") + qa("hash", "Build", "tab\" data-v=\"exhibits", "gP") + qa(p.contracts ? "cmp" : "scrub", p.contracts ? "Compare" : "Scrub", p.contracts ? "compare" : "scrubAll", "gY") + qa("rep", "Report", "report", "gO") + "</div>" +
+      '<div class="sec"><b>Quick actions</b></div><div class="qa">' + qa("spark", "Fix all", "fixall", "gG") + qa("hash", "Build", "tab\" data-v=\"exhibits", "gP") + qa("scrub", "Scrub", "scrubAll", "gY") + qa("rep", "Report", "report", "gO") + "</div>" +
       researchCard() +
       (r && r.issues.length ? '<div class="sec"><b>Needs attention</b><button class="lnk" data-a="issues" data-v="all">See all ' + r.issues.length + "</button></div>" + top.map(function (x) { return issueRow(x, r.issues.indexOf(x)); }).join("") :
         r ? '<div class="sec"><b>All clear</b></div><div class="iss glass okk"><span class="ic">' + ic("chk", 22) + '</span><div class="tx"><b>No issues found</b><small>Build your filing when you are ready.</small></div><button class="fix" data-a="tab" data-v="exhibits">Build</button></div>' : "") +
       filingList() + '<p class="disc">Final✅️ flags common problems using ' + h(p.packName) + ". It is not legal advice. Confirm your court's current rules.</p></main>";
   }
   function qa(icon, label, act, cls) { return '<button class="q glass" data-a="' + act + '"><span class="' + cls + '">' + ic(icon, 22, "#0b0d12", 2.2) + "</span>" + label + "</button>"; }
-  function topKinds(r, sev) { var k = {}; r.issues.filter(function (x) { return x.sev === sev; }).forEach(function (x) { k[x.title.split(" ")[0].replace(/[^A-Za-z]/g, "")] = 1; }); var l = Object.keys(k).slice(0, 2); return l.join(" · ") || "Nothing urgent"; }
+  var SHORT = { "sens-ssn": "SSN", "sens-dob": "DOB", "sens-dl": "License", "sens-acct": "Account", "sens-card": "Card", "sens-tin": "Tax ID", "sens-anum": "A-number", "sens-medical": "Medical", "sens-phone": "Phone", "sens-email": "Email", "sens-minor": "Minor", "sens-victim": "Victim", "sens-passport": "Passport", scan: "Not searchable", hidden: "Hidden data", broken: "Cannot open", size: "File size", pagesize: "Page size", blank: "Blank page", sideways: "Sideways page", dupe: "Duplicate page" };
+  function topKinds(r, sev) {
+    var k = {};
+    r.issues.filter(function (x) { return x.sev === sev; }).forEach(function (x) { var s = SHORT[x.code] || x.title.split(" ").slice(0, 2).join(" ").replace(/[^A-Za-z0-9' -]/g, "").slice(0, 20); k[s] = 1; });
+    var l = Object.keys(k).slice(0, 2); return l.join(" · ") || "Nothing urgent";
+  }
   function shortArea(a) { return a.split(/[ ,]/)[0]; }
   function daypart() { var hr = new Date().getHours(); return hr < 12 ? "morning" : hr < 18 ? "afternoon" : "evening"; }
   function greet() { return today() + " · On-device only"; }
@@ -665,16 +575,16 @@
     var f = cur();
     if (!f || !f.files.length) return header("Files", "Your documents", "", false) + '<main class="enter">' + emptyBlock("No files yet", "Add the documents for this filing: the lead document first, then exhibits.") + "</main>";
     return header(f.name, f.files.length + " files \u00b7 order sets exhibit letters", '<button class="ib glass" data-a="compare" aria-label="Compare versions" style="margin-right:6px">' + ic("cmp", 22) + '</button><button class="ib glass" data-a="pick" aria-label="Add files">' + ic("plus", 22) + "</button>", false) + '<main class="enter">' + f.files.map(function (x, i) {
-      var v = curV(x), lab = x.role === "main" ? "LEAD" : (S.ex.binder ? "TAB " : (S.ex.word || "Exhibit").toUpperCase() + " ") + E.label(S.ex.binder ? "1" : S.ex.style, f.files.filter(function (y) { return y.role !== "main"; }).indexOf(x));
+      var v = curV(x), lab = x.role === "main" ? "LEAD" : (S.ex.word || "Exhibit").toUpperCase() + " " + E.label(S.ex.style, f.files.filter(function (y) { return y.role !== "main"; }).indexOf(x));
       var isW = x.kind === "docx";
       if (isW) lab = "WORD";
       return '<div class="fl glass"><div class="top">' + (isW ? '<div class="mini" style="display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,#2b5797,#1e3f73);color:#fff">' + ic("word", 26, "#fff") + "</div>" : '<div class="mini" data-thumb="' + v.key + '"></div>') + '<div style="flex:1;min-width:0"><span class="badge2">' + h(lab) + '</span><b style="display:block;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + h(x.label || x.name) + '</b><small class="mut">' + (isW ? v.pages + " section" + (v.pages === 1 ? "" : "s") : v.pages + " page" + (v.pages === 1 ? "" : "s")) + " \u00b7 " + mb(v.size) + (x.versions.length > 1 ? " · " + h(v.label) : "") + "</small></div></div>" +
-        (isW ? "" : '<input class="inp mt" data-a="desc" data-v="' + x.id + '" placeholder="Description for the index (e.g. Lease agreement)" value="' + h(x.desc) + '">') +
+        (isW ? "" : '<input class="inp mt" data-a="desc" data-v="' + x.id + '" placeholder="Index description (e.g. Search warrant)" value="' + h(x.desc) + '">') +
         '<div class="acts">' + (isW ? "" : '<button class="mbtn" data-a="role" data-v="' + x.id + '">' + (x.role === "main" ? "Make exhibit" : "Make lead") + '</button><button class="mbtn" data-a="pages" data-v="' + x.id + '">' + ic("pages", 15) + "Pages</button>") + '<button class="mbtn" data-a="mv" data-v="' + x.id + '" data-d="-1" aria-label="Move up">' + ic("up", 15) + '</button><button class="mbtn" data-a="mv" data-v="' + x.id + '" data-d="1" aria-label="Move down">' + ic("down", 15) + "</button>" +
         (x.versions.length > 1 ? '<button class="mbtn" data-a="undo" data-v="' + x.id + '">' + ic("undo", 15) + "Undo</button>" : "") + '<button class="mbtn" data-a="sharefile" data-v="' + x.id + '">' + ic("share", 15) + '</button><button class="mbtn" data-a="rmfile" data-v="' + x.id + '" aria-label="Remove">' + ic("trash", 15) + "</button></div></div>";
     }).join("") + '<p class="disc">Originals are never changed. Every fix is saved as a new version you can undo. Word files are checked and cleaned here; save them as PDF to include them in a filing.</p></main>';
   }
-  function emptyBlock(t, s) { return '<div class="empty"><div class="art"><div style="width:150px;height:150px;border-radius:40px;overflow:hidden;filter:drop-shadow(0 0 34px rgba(78,240,154,.5))">' + logo(150) + "</div></div><h2>" + h(t) + "</h2><p>" + h(s) + '</p><button class="btn" data-a="pick">' + ic("plus", 20, "#04140b", 2.6) + 'Add PDFs</button><div class="row2 mt"><button class="btn2 glass" data-a="demo" data-v="court">' + ic("scale", 18) + 'Court demo</button><button class="btn2 glass" data-a="demo" data-v="deal">' + ic("brief", 18) + "Deal demo</button></div></div>"; }
+  function emptyBlock(t, s) { return '<div class="empty"><div class="art"><div style="width:150px;height:150px;border-radius:40px;overflow:hidden;filter:drop-shadow(0 0 34px rgba(78,240,154,.5))">' + logo(150) + "</div></div><h2>" + h(t) + "</h2><p>" + h(s) + '</p><button class="btn" data-a="pick">' + ic("plus", 20, "#04140b", 2.6) + 'Add files</button></div>'; }
   function viewPages() {
     var f = cur(), x = f.files.filter(function (y) { return y.id === st.pagesFile; })[0]; if (!x) { st.screen = null; return viewFiles(); }
     var v = curV(x), sel = Object.keys(st.sel).map(Number).sort(function (a, b) { return a - b; });
@@ -684,76 +594,43 @@
   }
   function viewBuild() {
     var f = cur(), p = prof(), ex = S.ex, b = S.bates;
-    if (!f || !f.files.length) return header("Build", "Exhibits and binders", "", false) + '<main class="enter">' + emptyBlock("Nothing to build yet", "Add files, then build a court-ready filing or a closing binder here.") + "</main>";
+    if (!f || !f.files.length) return header("Build", "Exhibits, index and Bates", "", false) + '<main class="enter">' + emptyBlock("Nothing to build yet", "Add files, then build a court-ready filing here.") + "</main>";
     var pdfs = f.files.filter(function (x) { return x.kind !== "docx"; }), words = f.files.length - pdfs.length;
     var exs = pdfs.filter(function (x) { return x.role !== "main"; }), start = +b.start || 1, pages = 0;
     var cols = ["linear-gradient(145deg,#ffb08f,#ff6a3d)", "linear-gradient(145deg,#ffe08a,#ffb020)", "linear-gradient(145deg,#6ff5ac,#14b864)", "linear-gradient(145deg,#a3adff,#5b6cff)"];
     var thumbs = pdfs.map(function (x) {
       var v = curV(x), isEx = x.role !== "main", k = exs.indexOf(x), first = start + pages + (isEx && ex.covers ? 1 : 0);
       pages += v.pages + (isEx && ex.covers ? 1 : 0);
-      return '<div class="th"><div class="thwrap"><div class="pg" data-thumb="' + v.key + '"></div>' + (isEx ? '<span class="badge" style="background:' + cols[k % 4] + '">' + h(E.label(ex.binder ? "1" : ex.style, k)) + "</span>" : '<span class="badge" style="background:var(--tx);color:var(--bg)">' + ic("file", 14) + "</span>") +
-        (b.on ? '<span class="bn">' + h((b.prefix || initials(f.name)) + pad(first, b.digits)) + "</span>" : "") + "</div><b>" + h(isEx ? (ex.binder ? "Tab " : (ex.word || "Exhibit") + " ") + E.label(ex.binder ? "1" : ex.style, k) : x.label) + "</b><small>" + v.pages + " page" + (v.pages === 1 ? "" : "s") + "</small></div>";
+      return '<div class="th"><div class="thwrap"><div class="pg" data-thumb="' + v.key + '"></div>' + (isEx ? '<span class="badge" style="background:' + cols[k % 4] + '">' + h(E.label(ex.style, k)) + "</span>" : '<span class="badge" style="background:var(--tx);color:var(--bg)">' + ic("file", 14) + "</span>") +
+        (b.on ? '<span class="bn">' + h((b.prefix || initials(f.name)) + pad(first, b.digits)) + "</span>" : "") + "</div><b>" + h(isEx ? (ex.word || "Exhibit") + " " + E.label(ex.style, k) : x.label) + "</b><small>" + v.pages + " page" + (v.pages === 1 ? "" : "s") + "</small></div>";
     }).join("");
     function tgBox(key, t, s) { return '<div class="glass list mt">' + tg(key, t, s) + "</div>"; }
     function tg(key, t, s, obj) { obj = obj || "ex"; var on = S[obj][key]; return '<button class="li" data-a="tg" data-o="' + obj + '" data-v="' + key + '"><span class="tx"><b>' + t + "</b><small>" + s + '</small></span><span class="tg' + (on ? "" : " off") + '"></span></button>'; }
-    var outs = (f.outputs || []).slice(0, 12).map(function (o) { var col = { filing: "gG", binder: "gP", report: "gO", packet: "gY", executed: "gG" }[o.kind] || "gG"; return '<div class="out glass"><span class="ic ' + col + '">' + ic(o.kind === "report" ? "rep" : o.kind === "packet" ? "sig" : o.kind === "executed" ? "chk" : o.kind === "binder" ? "binder" : "stack", 20, "#0b0d12") + '</span><div style="flex:1;min-width:0"><b style="display:block;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + h(o.name) + '</b><small class="mut">' + mb(o.size) + (o.pages ? " · " + o.pages + " pages" : "") + " · " + when(o.at) + '</small></div><button class="ib glass" data-a="oshare" data-v="' + o.id + '" aria-label="Share">' + ic("share", 19) + '</button><button class="ib glass" data-a="osave" data-v="' + o.id + '" aria-label="Save">' + ic("dl", 19) + "</button></div>"; }).join("");
-    return header(ex.binder ? "Closing binder" : "Build filing", f.name, '<button class="ib glass" data-a="rules" aria-label="Rules">' + ic("shield", 22) + "</button>", false) + '<main class="enter">' +
+    var outs = (f.outputs || []).slice(0, 12).map(function (o) { var col = o.kind === "report" ? "gO" : "gG"; return '<div class="out glass"><span class="ic ' + col + '">' + ic(o.kind === "report" ? "rep" : "stack", 20, "#0b0d12") + '</span><div style="flex:1;min-width:0"><b style="display:block;font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + h(o.name) + '</b><small class="mut">' + mb(o.size) + (o.pages ? " · " + o.pages + " pages" : "") + " · " + when(o.at) + '</small></div><button class="ib glass" data-a="oshare" data-v="' + o.id + '" aria-label="Share">' + ic("share", 19) + '</button><button class="ib glass" data-a="osave" data-v="' + o.id + '" aria-label="Save">' + ic("dl", 19) + "</button></div>"; }).join("");
+    return header("Build filing", f.name, '<button class="ib glass" data-a="rules" aria-label="Rules">' + ic("shield", 22) + "</button>", false) + '<main class="enter">' +
       '<div class="thumbs">' + thumbs + "</div>" + (words ? '<div class="note glass mt">' + ic("word", 15) + " " + words + " Word file" + (words > 1 ? "s are" : " is") + " checked but not built in. Save as PDF in Word to include " + (words > 1 ? "them" : "it") + ".</div>" : "") +
-      (p.contracts ? '<div class="seg glass mt"><button class="' + (ex.binder ? "" : "on") + '" data-a="mode" data-v="filing">Court filing</button><button class="' + (ex.binder ? "on" : "") + '" data-a="mode" data-v="binder">Closing binder</button></div>' : "") +
-      (ex.binder ? "" : '<div class="sec"><b>Exhibit style</b></div><div class="seg glass">' + [["A", "A, B, C"], ["1", "1, 2, 3"], ["I", "I, II, III"]].map(function (s) { return '<button class="' + (ex.style === s[0] ? "on" : "") + '" data-a="style" data-v="' + s[0] + '">' + s[1] + "</button>"; }).join("") + "</div>") +
+      '<div class="sec"><b>Exhibit style</b></div><div class="seg glass">' + [["A", "A, B, C"], ["1", "1, 2, 3"], ["I", "I, II, III"]].map(function (s) { return '<button class="' + (ex.style === s[0] ? "on" : "") + '" data-a="style" data-v="' + s[0] + '">' + s[1] + "</button>"; }).join("") + "</div>" +
       '<div class="sec"><b>Bates numbering</b><button class="tg' + (b.on ? "" : " off") + '" data-a="tg" data-o="bates" data-v="on" aria-label="Bates on or off"></button></div>' +
       (b.on ? '<div class="glass" style="border-radius:24px;padding:16px"><div class="flx"><div style="flex:1;min-width:0"><small class="mut xs">Prefix and start</small><div style="font:800 1.55rem ui-monospace,Menlo,monospace;letter-spacing:1px;margin-top:4px;background:linear-gradient(90deg,#ffe08a,#ff8a5b);-webkit-background-clip:text;background-clip:text;color:transparent">' + h((b.prefix || initials(f.name)) + pad(start, b.digits)) + "</div></div>" +
         "</div>" + '<div class="seg glass mt" style="padding:3px">' + ["left", "center", "right"].map(function (q) { return '<button class="' + (b.pos === q ? "on" : "") + '" data-a="bpos" data-v="' + q + '">' + q[0].toUpperCase() + q.slice(1) + "</button>"; }).join("") + "</div>" +
         '<div class="row2 mt"><input class="inp" data-a="bprefix" placeholder="Prefix (' + h(initials(f.name)) + ')" value="' + h(b.prefix) + '"><input class="inp" data-a="bstart" inputmode="numeric" placeholder="Start" value="' + h(b.start) + '"></div></div>' : "") +
-      '<div class="glass list mt">' + (ex.binder ? tg("covers", "Tab divider pages", "A numbered divider before each document") : tg("covers", "Cover sheets", "“" + (ex.word || "Exhibit").toUpperCase() + " A” page before each exhibit") + tg("stamp", "Exhibit label on first page", "Small boxed label at the top right")) +
-      tg("index", ex.binder ? "Closing index and bookmarks" : "Index page", ex.binder ? "Lists every document with its tab" : "Lists exhibits with page or Bates ranges") + tg("bookmarks", "Bookmarks", "Jump to each document in any PDF reader") + tg("scrub", "Scrub hidden data", "Author names, comments, attachments, scripts") +
+      '<div class="glass list mt">' + tg("covers", "Cover sheets", "“" + (ex.word || "Exhibit").toUpperCase() + " A” page before each exhibit") + tg("stamp", "Exhibit label on first page", "Small boxed label at the top right") +
+      tg("index", "Index page", "Lists exhibits with page or Bates ranges") + tg("bookmarks", "Bookmarks", "Jump to each document in any PDF reader") + tg("scrub", "Scrub hidden data", "Author names, comments, attachments, scripts") +
       tg("split", "Split to size limit", p.maxMB ? "Parts under " + p.maxMB + " MB (" + h(p.packShort) + ")" : "Set a size limit in Settings first") + "</div>" +
-      '<button class="btn mt2" data-a="build">' + ic("spark", 20, "#04140b", 2.4) + "Build " + pages + "-page " + (ex.binder ? "binder" : "filing") + "</button>" +
-      (ex.binder ? tgBox("checklist", "Closing checklist page", "Adds the checklist after the index") : "") +
-      (p.contracts ? '<div class="row2 mt"><button class="btn2 glass" data-a="' + (f.sig ? "sigview" : "packets") + '">' + ic("sig", 19) + (f.sig ? "Signatures" : "Signature packets") + '</button><button class="btn2 glass" data-a="checklist">' + ic("binder", 19) + "Checklist</button></div>" : "") +
+      '<button class="btn mt2" data-a="build">' + ic("spark", 20, "#04140b", 2.4) + "Build " + pages + "-page filing</button>" +
       '<button class="btn2 glass mt" data-a="report">' + ic("rep", 19) + "Check report (PDF)</button>" +
       (outs ? '<div class="sec"><b>Ready to send</b></div>' + outs : "") + "</main>";
   }
   function viewBuilt() {
     var l = st.last || {}, f = cur(), o = f.outputs && f.outputs[0];
     return '<main class="enter"><div class="done"><div class="bigcheck" style="position:relative"><svg viewBox="0 0 24 24" width="80" height="80" fill="none" stroke="#04140b" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>' +
-      '<h2 style="font-size:1.9rem;letter-spacing:-1px;margin:0 0 8px">' + (S.ex.binder ? "Binder ready" : "Filing ready") + '</h2><p class="mut" style="margin:0 0 6px">' + (l.pages || 0) + " pages · " + (l.exhibits || 0) + (S.ex.binder ? " tabs" : " exhibits") + " · " + mb(l.size || 0) + "</p>" + (l.bates ? '<p class="xs mut" style="font-family:ui-monospace,monospace">' + h(l.bates) + "</p>" : "") + "</div>" +
+      '<h2 style="font-size:1.9rem;letter-spacing:-1px;margin:0 0 8px">' + "Filing ready" + '</h2><p class="mut" style="margin:0 0 6px">' + (l.pages || 0) + " pages · " + (l.exhibits || 0) + " exhibits" + " · " + mb(l.size || 0) + "</p>" + (l.bates ? '<p class="xs mut" style="font-family:ui-monospace,monospace">' + h(l.bates) + "</p>" : "") + "</div>" +
       (o ? '<div class="row2"><button class="btn" data-a="oshare" data-v="' + o.id + '">' + ic("share", 20, "#04140b", 2.4) + 'Share</button><button class="btn2 glass" data-a="osave" data-v="' + o.id + '">' + ic("dl", 20) + "Save</button></div>" : "") +
       '<button class="btn2 glass mt" data-a="checkout">' + ic("eye", 19) + "Check the built file</button><button class=\"btn2 glass mt\" data-a=\"back\">Done</button></main>";
   }
   function viewReady() {
     return '<main class="enter"><div class="done"><div class="bigcheck" style="position:relative"><svg viewBox="0 0 24 24" width="80" height="80" fill="none" stroke="#04140b" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2 style="font-size:1.9rem;letter-spacing:-1px;margin:0 0 8px">All clear</h2><p class="mut">Every check passed for ' + h(prof().packShort) + ".</p></div>" +
       '<button class="btn" data-a="tab" data-v="exhibits">' + ic("spark", 20, "#04140b", 2.4) + 'Build the filing</button><button class="btn2 glass mt" data-a="report">' + ic("rep", 19) + 'Share check report</button><button class="btn2 glass mt" data-a="back">Back</button></main>';
-  }
-  function viewPackets() {
-    var f = cur(), sg = (f.sig && f.sig.signers) || [], tot = 0, got = 0;
-    sg.forEach(function (s) { tot += s.items.length; if (s.signed) got += s.signed.map.filter(Boolean).length; });
-    var pct = tot ? Math.round(100 * got / tot) : 0;
-    var top = sg.length ? '<div class="hero glass sigsum"><div class="top">' + ringSvg(pct, 96).replace("READY", "SIGNED") + '<div style="min-width:0"><span class="pill">' + ic("sig", 14) + " " + sg.length + " signer" + (sg.length === 1 ? "" : "s") + '</span><h2>' + got + " of " + tot + ' pages back</h2><p class="mut sm" style="margin:2px 0 0">Send each packet, add the signed PDF when it comes back, then put the pages into the documents.</p></div></div></div>' : "";
-    var rows = sg.map(function (s, i) {
-      var o = (f.outputs || []).filter(function (x) { return x.id === s.out; })[0], n = s.signed ? s.signed.map.filter(Boolean).length : 0, full = s.signed && n === s.items.length;
-      var map = s.signed ? '<div class="sigmap">' + s.items.map(function (it, k) { return '<label><span>' + h(it.doc) + " · p." + it.page + '</span><select class="inp" data-a="sigmap" data-s="' + i + '" data-k="' + k + '"><option value="0">Not signed</option>' + Array.apply(null, Array(s.signed.pages)).map(function (_, p) { return '<option value="' + (p + 1) + '"' + (s.signed.map[k] === p + 1 ? " selected" : "") + ">Signed page " + (p + 1) + "</option>"; }).join("") + "</select></label>"; }).join("") + "</div>" : "";
-      return '<div class="sigcard glass' + (full ? " ok" : "") + '"><div class="out" style="border:0;background:none;padding:0;margin:0"><span class="ic ' + (full ? "gG" : "gY") + '">' + ic(full ? "chk" : "sig", 20, "#0b0d12") + '</span><div style="flex:1;min-width:0"><b style="display:block">' + h(s.name) + '</b><small class="mut">' + s.items.length + " page" + (s.items.length > 1 ? "s" : "") + " · " + h(uniq(s.items.map(function (x) { return x.doc; })).join(", ")) + "</small></div>" + (o ? '<button class="ib glass" data-a="oshare" data-v="' + o.id + '" aria-label="Send packet">' + ic("share", 19) + "</button>" : "") + "</div>" +
-        '<div class="sigst"><span class="chip ' + (full ? "cg" : s.signed ? "cy" : "cm") + '">' + (full ? "All signed" : s.signed ? n + " of " + s.items.length + " signed" : "Waiting") + '</span><button class="lnk" data-a="sigadd" data-v="' + i + '">' + (s.signed ? "Replace signed PDF" : "Add signed PDF") + "</button></div>" + map + "</div>";
-    }).join("");
-    return header("Signature packets", sg.length + " signers", "", true) + '<main class="enter">' + (!sg.length ? '<div class="note glass">No signature pages found. Final✅️ looks for "IN WITNESS WHEREOF", "By: ____" and "Name:" lines.</div>' : top + rows +
-      '<button class="btn mt2" data-a="assemble"' + (got ? "" : " disabled") + ">" + ic("spark", 20, "#04140b", 2.4) + "Put signed pages into documents</button>" +
-      '<button class="btn2 glass mt" data-a="checklist">' + ic("binder", 19) + "Closing checklist</button>") +
-      '<p class="disc">Each packet page carries a small Final✅️ footer so returned pages can be matched. Scans without readable text are matched by page order: check each match before updating. When several people sign the same page, each signed copy is included as a counterpart. Every update is a new version you can undo.</p></main>';
-  }
-  function viewChecklist() {
-    var f = cur(); syncChecklist(f);
-    var L = f.checklist, done = L.filter(function (c) { return c.status === "Done"; }).length, pct = L.length ? Math.round(100 * done / L.length) : 0;
-    var rows = L.map(function (c, i) {
-      var x = c.fileId ? byId(c.fileId) : null, sc = sigCount(f, c.fileId), tab = clTab(f, c), cls = c.status === "Done" ? "cg" : c.status === "Waiting" ? "cy" : "cm";
-      return '<div class="clrow glass' + (c.status === "Done" ? " cdone" : "") + '"><span class="tabb">' + (tab ? h(tab) : ic(x && x.kind === "docx" ? "word" : "pen", 17)) + '</span><div class="tx"><b>' + h(x ? (x.label || x.name) : c.title) + '</b><button class="lnk sm" data-a="clwho" data-v="' + c.id + '">' + (c.who ? h(c.who) : "Add who is responsible") + "</button>" + (sc.total ? '<span class="chip ' + (sc.got === sc.total ? "cg" : "cy") + '" style="margin-left:6px">' + ic("sig", 12) + " " + sc.got + "/" + sc.total + "</span>" : "") + (!x ? ' <button class="lnk sm" data-a="cldel" data-v="' + c.id + '" style="color:var(--mut)">Remove</button>' : "") + '</div><button class="chip big ' + cls + '" data-a="clstat" data-v="' + c.id + '">' + c.status + "</button></div>";
-    }).join("");
-    return header("Closing checklist", f.name, '<button class="ib glass" data-a="clpdf" aria-label="Share checklist">' + ic("share", 21) + "</button>", true) + '<main class="enter">' +
-      '<div class="hero glass"><div class="top">' + ringSvg(pct, 96).replace("READY", "DONE") + '<div style="min-width:0"><span class="pill">' + ic("binder", 14) + " Linked to the binder</span><h2>" + done + " of " + L.length + ' done</h2><p class="mut sm" style="margin:2px 0 0">Tabs match the closing binder. Signature counts update as signed pages come back.</p></div></div></div>' +
-      '<div class="sec"><b>Items</b><button class="lnk" data-a="cladd">+ Add item</button></div>' + rows +
-      '<button class="btn mt2" data-a="clbinder">' + ic("spark", 20, "#04140b", 2.4) + "Build binder with checklist</button>" +
-      '<button class="btn2 glass mt" data-a="clpdf">' + ic("rep", 19) + "Share checklist PDF</button>" +
-      ((f.sig && f.sig.signers.length) ? '<button class="btn2 glass mt" data-a="sigview">' + ic("sig", 19) + "Signature packets</button>" : "") + "</main>";
   }
   function viewCompare() {
     var f = cur(), c = st.cmp;
@@ -787,7 +664,8 @@
     var LBL = { ssn: "Social Security number", tin: "Taxpayer ID", acct: "Financial account number", card: "Card number", dob: "Date of birth", minor: "Minor's name", dl: "Driver's license", passport: "Passport", anum: "A-number" };
     var rows = Object.keys(rr).map(function (k) { return '<div class="li"><span class="tx"><b>' + h(LBL[k] || k) + "</b><small>" + h(rr[k].how) + "</small></span>" + (rr[k].must ? '<span class="badge2" style="color:var(--o1)">REQUIRED</span>' : '<span class="badge2">OPTIONAL</span>') + "</div>"; }).join("");
     return header(p.packShort, "Rule pack", "", true) + '<main class="enter"><div class="hero glass"><span class="pill">' + ic("shield", 14, "currentColor", 2.4) + h(p.areaName) + '</span><h2 style="margin-top:12px">' + h(pk.cite || pk.name) + "</h2>" + (pk.url ? '<a class="sm" href="' + h(pk.url) + '" data-ext="1">' + ic("link", 14) + " Open the official rule</a>" : "") +
-      (pk.note ? '<p class="sm mut" style="line-height:1.5">' + h(pk.note) + "</p>" : "") + '<p class="xs mut">Sources reviewed ' + h(p.verified) + "</p></div>" +
+      (!p.habeas && pk.note ? '<p class="sm mut" style="line-height:1.5">' + h(pk.note) + "</p>" : "") + '<p class="xs mut">Sources reviewed ' + h(p.verified) + "</p></div>" +
+      (p.habeas ? '<div class="sec"><b>' + h(p.habeas.name) + '</b></div><div class="hero glass" style="padding:16px"><h2 style="font-size:1.1rem;margin:0">' + h(p.habeas.cite) + '</h2>' + (p.habeas.note ? '<p class="sm mut" style="line-height:1.5">' + h(p.habeas.note) + '</p>' : "") + (p.habeas.url ? '<a class="sm" href="' + h(p.habeas.url) + '" data-ext="1">' + ic("link", 14) + " Open the official rules</a>" : "") + '</div><div class="glass list">' + p.habeas.items.map(function (it) { return '<div class="li"><span class="tx"><b>' + h(it[0]) + "</b><small>" + h(it[1]) + "</small></span>" + (it[2] ? '<a href="' + h(it[2]) + '" data-ext="1" aria-label="Source">' + ic("link", 18) + "</a>" : "") + "</div>"; }).join("") + "</div>" : "") +
       (rows ? '<div class="sec"><b>What must be protected</b></div><div class="glass list">' + rows + "</div>" : "") +
       (p.region.law ? '<div class="sec"><b>Data protection</b></div><div class="glass list"><div class="li"><span class="tx"><b>' + h(p.regionName) + "</b><small>" + h(p.region.law) + " · personal data is flagged for review before sharing</small></span>" + (p.region.url ? '<a href="' + h(p.region.url) + '" data-ext="1">' + ic("link", 18) + "</a>" : "") + "</div></div>" : "") +
       '<div class="sec"><b>Filing format</b></div><div class="glass list"><div class="li"><span class="tx"><b>Size limit</b><small>' + (p.maxMB ? p.maxMB + " MB" : "Not set · add your court's limit in Settings") + '</small></span></div><div class="li"><span class="tx"><b>Page size</b><small>' + h(p.pageSize === "letterA4" ? "Letter or A4" : p.pageSize[0].toUpperCase() + p.pageSize.slice(1)) + '</small></span></div><div class="li"><span class="tx"><b>Text-searchable required</b><small>' + (p.requireText ? "Yes" : "Not set") + "</small></span></div></div>" +
@@ -802,13 +680,12 @@
       '<div class="sec"><b>Court format</b></div><div class="glass list">' + li("smax", "File size limit", o.maxMB != null ? o.maxMB + " MB" : p.maxMB ? p.maxMB + " MB (rule pack)" : "Not set") + li("spage", "Page size", { letter: "Letter", legal: "Legal", a4: "A4", letterA4: "Letter or A4" }[p.pageSize]) + li("sreq", "Require text-searchable pages", "", tgl("", p.requireText)) + li("sfonts", "Require embedded fonts", "", tgl("", p.fonts)) + "</div>" +
       '<div class="sec"><b>Redaction list</b></div><div class="glass" style="border-radius:24px;padding:14px"><textarea class="inp" id="custom" rows="3" placeholder="One per line: client names, project code names, prices">' + h((S.custom || []).join("\n")) + '</textarea><button class="btn2 glass mt" data-a="scustom">Save list</button></div>' +
       '<div class="sec"><b>Firm settings</b></div><div class="glass list">' + li("sexport", "Share firm settings file", "Practice, court, size limits, redaction list, exhibit and Bates style") + li("simport", "Load a firm settings file", "Use the same setup as your team") + "</div>" +
-      '<div class="sec"><b>Online research (optional)</b></div><div class="glass list">' + ['courtlistener', 'uspto'].map(function (kk) { var r = rkey(kk), nm = kk === 'uspto' ? 'USPTO key' : 'CourtListener key'; return li('skey" data-v="' + kk, nm, r ? (r.own ? 'Your own key' : 'Built-in key') + ' · tap to use your own' : 'Not set · tap to add'); }).join('') + li('skeyhelp" data-v="courtlistener', 'Get a free CourtListener key', 'courtlistener.com') + li('skeyhelp" data-v="uspto', 'Get a USPTO key', 'Needs a USPTO.gov account with two-step login') + '</div>' +
+      '<div class="sec"><b>Online research (optional)</b></div><div class="glass list">' + li('skey" data-v="courtlistener', 'CourtListener key', rkey('courtlistener') ? (rkey('courtlistener').own ? 'Your own key' : 'Built-in key') + ' · tap to use your own' : 'Not set · tap to add') + li('skeyhelp" data-v="courtlistener', 'Get a free CourtListener key', 'courtlistener.com') + '</div>' +
       '<div class="sec"><b>Research examples</b></div><div class="glass list">' + li('sexs', 'Show example prompts', 'Fictional examples on Review a filing and Similar cases', '<span class="tg' + (S.hideEx ? ' off' : '') + '"></span>') + '</div>' +
-      '<div class="sec"><b>Labs</b></div><div class="glass list">' + li('slabs', 'Patent check (Labs)', 'Early tool for patent firms. Off by default.', '<span class="tg' + (S.labs ? '' : ' off') + '"></span>') + '</div>' +
       '<div class="sec"><b>Security and look</b></div><div class="glass list">' + li("spin", S.pin ? "Change PIN" : "Set a PIN lock", S.pin ? "Locks when opened and after 2 minutes away" : "Optional · recommended for client files") + (S.pin ? li("spinoff", "Remove PIN", "Open the app without a PIN (asks for your current PIN first)") : "") +
       li("sstyle", "Aurora style", "Animated glow look (dark mode)", tgl("", S.style !== "classic")) + li("stheme", "Light mode", "", tgl("", S.theme === "light")) + li("sbig", "Large text", "", tgl("", S.big)) + "</div>" +
-      '<div class="sec"><b>Help</b></div><div class="glass list">' + li("guide", "Interactive guide", "Step-by-step walkthrough") + li("demo\" data-v=\"court", "Load court demo", "Fictional filing with common problems") + li("demo\" data-v=\"deal", "Load deal demo", "Fictional purchase agreement and signature pages") + li("site", "Final✅️ website", "") + li("reset", "Delete all data on this device", "Filings, files and settings") + "</div>" +
-      '<p class="disc">Everything runs on this device. Final✅️ flags common filing and contract problems; it is not legal advice and does not guarantee a court will accept a filing. © 2026 Final✅️.</p></main>';
+      '<div class="sec"><b>Help</b></div><div class="glass list">' + li("guide", "Interactive guide", "Step-by-step walkthrough") + li("site", "Final✅️ website", "") + li("reset", "Delete all data on this device", "Filings, files and settings") + "</div>" +
+      '<p class="disc">Everything runs on this device. Final✅️ flags common filing problems; it is not legal advice and does not guarantee a court will accept a filing. © 2026 Final✅️.</p></main>';
   }
   function paintDots() { var d = root.querySelectorAll(".dots i"); if (!d.length) return render(); [].forEach.call(d, function (x, i) { x.className = st.pin.length > i ? "f" : ""; }); }
   function viewLock() {
@@ -817,15 +694,15 @@
     return '<div class="lock enter"><div class="logo">' + logo(96) + '</div><h2 style="margin:0">Final✅️</h2><p class="mut sm">' + (st.setPin === 3 ? "Enter your current PIN to remove it" : st.setPin ? (st.setPin === 1 ? "Choose a 4-digit PIN" : "Enter it again") : "Enter your PIN") + '</p><div class="dots">' + dots + '</div><div class="pad">' + keys + "</div>" + (st.setPin ? '<button class="mbtn mt2" data-a="pincancel">Cancel</button>' : '<button class="mbtn mt2" data-a="pinforgot">Forgot PIN?</button>') + "</div>";
   }
   var SLIDES = [
-    ["Every filing,<br>court-ready.", "Final✅️ checks PDFs before you file or send them: hidden text under black boxes, Social Security numbers, blank and sideways pages, size limits and more.", "ring"],
+    ["Every filing,<br>court-ready.", "Final✅️ checks what you file or send: PDFs, Word files, text, Markdown and CSV. Hidden text under black boxes, Social Security numbers, blank and sideways pages, size limits and more.", "ring"],
     ["Private by design.", "Your documents never leave this device. No accounts, no uploads, no cloud. Add a PIN lock if you want one.", "lock"],
-    ["Rules for all 50 states.", "Federal courts, every state and D.C., the USPTO, and data-protection checks for 8 regions, each linked to its source. Plus contract, binder and signature-packet tools for deal work.", "globe"]
+    ["Criminal and habeas filings.", "Federal habeas rules, criminal procedure and every state\u2019s redaction rule, each linked to its source. Build a filing, index and exhibit labels with Bates numbers.", "globe"]
   ];
   function viewOnb() {
     var i = st.onb;
     if (i < 3) {
       var s = SLIDES[i], art = s[2] === "ring" ? '<div style="position:relative">' + ringSvg(100, 230) + "</div>" : s[2] === "lock" ? '<div style="width:200px;height:200px;border-radius:56px;overflow:hidden;filter:drop-shadow(0 0 40px rgba(78,240,154,.5))">' + logo(200) + "</div>" :
-        '<div class="bento" style="width:280px;grid-template-rows:90px 90px"><div class="tile t1"><small>States</small><b style="font-size:3.4rem">51</b></div><div class="tile t2"><small>Regions</small><b>8</b></div><div class="tile t3"><small>Practice areas</small><b>8</b></div></div>';
+        '<div class="bento" style="width:280px;grid-template-rows:90px 90px"><div class="tile t1"><small>States</small><b style="font-size:3.4rem">51</b></div><div class="tile t2"><small>Regions</small><b>8</b></div><div class="tile t3"><small>Practice areas</small><b>' + Object.keys(R.AREAS).length + '</b></div></div>';
       return '<div class="onb enter"><div class="art">' + art + '</div><div class="prog3">' + [0, 1, 2].map(function (k) { return "<i" + (k === i ? ' class="on"' : "") + "></i>"; }).join("") + "</div><h1>" + s[0] + "</h1><p>" + h(s[1]) + '</p><button class="btn" data-a="onext">' + (i < 2 ? "Next" : "Set up Final✅️") + '</button><button class="btn2 mt" data-a="oskip" style="color:var(--mut)">Skip</button></div>';
     }
     var areas = Object.keys(R.AREAS).map(function (k) { var a = R.AREAS[k]; return '<button class="glass' + (S.area === k ? " on" : "") + '" data-a="oarea" data-v="' + k + '"><span class="ci gG">' + ic(a.icon, 20, "#04140b") + "</span>" + h(a.name) + "</button>"; }).join("");
@@ -852,19 +729,10 @@
   }
   function addSheet() {
     var f = cur();
-    var b = sheet('<h3>Add</h3><p class="mut sm" style="margin:0 0 10px">' + (f ? "Adding to “" + h(f.name) + "”" : "Starts a new filing") + '</p><div class="choice"><button class="glass" data-k="pick"><span class="ci gG">' + ic("file", 20, "#04140b") + '</span>Add PDFs from this phone</button><button class="glass" data-k="new"><span class="ci gP">' + ic("plus", 20, "#04140b") + '</span>Start a new filing</button><button class="glass" data-k="court"><span class="ci gY">' + ic("scale", 20, "#04140b") + '</span>Court demo (fictional)</button><button class="glass" data-k="deal"><span class="ci gO">' + ic("brief", 20, "#04140b") + "</span>Deal demo (fictional)</button></div>");
-    b.querySelectorAll("[data-k]").forEach(function (el) { el.addEventListener("click", async function () { var k = el.getAttribute("data-k"); closeSheet(); if (k === "pick") picker.click(); else if (k === "new") { await newFiling(); st.tab = "files"; render(); picker.click(); } else loadDemo(k); }); });
+    var b = sheet('<h3>Add</h3><p class="mut sm" style="margin:0 0 10px">' + (f ? "Adding to “" + h(f.name) + "”" : "Starts a new filing") + '</p><div class="choice"><button class="glass" data-k="pick"><span class="ci gG">' + ic("file", 20, "#04140b") + '</span>Add files from this phone<small>PDF, Word, text, Markdown or CSV</small></button><button class="glass" data-k="new"><span class="ci gP">' + ic("plus", 20, "#04140b") + '</span>Start a new filing</button></div>');
+    b.querySelectorAll("[data-k]").forEach(function (el) { el.addEventListener("click", async function () { var k = el.getAttribute("data-k"); closeSheet(); if (k === "new") { await newFiling(); st.tab = "files"; render(); } picker.click(); }); });
   }
   function renameSheet(file) { inputSheet("Rename file", file.label || file.name, "", async function (v) { if (!v.trim()) return; var f = cur(); file.label = v.trim(); file.name = clean(v) + ".pdf"; await saveF(f); await runCheck(true); }); }
-  async function loadDemo(kind) {
-    st.busy = "Making demo files"; render();
-    var files = kind === "deal" ? await E.demoDeal() : await E.demo();
-    var f = await newFiling(kind === "deal" ? "Northwind asset purchase (demo)" : "Sample v. Example (demo)");
-    if (kind === "deal" && S.area !== "business") { S.area = "business"; if (S.court === "state") S.court = "none"; if (!S.region || S.region === "none") S.region = "all"; saveS(); toast("Switched to Business mode for the deal demo"); }
-    await addFiles(files.map(function (x) { return { bytes: x.bytes, name: x.name, label: x.label || x.name.replace(/\.(pdf|docx)$/i, ""), role: x.role, desc: x.desc }; }));
-    f.name = kind === "deal" ? "Northwind asset purchase (demo)" : "Sample v. Example (demo)"; await saveF(f); render(true);
-  }
-
   /* ---------- viewer ---------- */
   async function openIssue(x) {
     var f = cur(), file = f.files.filter(function (y) { return y.id === x.file; })[0]; if (!file) return;
@@ -913,7 +781,7 @@
     else if (st.busy) { html = busyView(); showNav = true; }
     else {
       var s = st.screen;
-      html = (s === "issues" ? viewIssues() : s === "viewer" ? viewViewer() : s === "pages" ? viewPages() : s === "search" ? viewSearch() : s === "rules" ? viewRules() : s === "built" ? viewBuilt() : s === "ready" ? viewReady() : s === "packets" ? viewPackets() : s === "checklist" ? viewChecklist() : s === "research" ? viewResearch() : s === "rxpat" ? viewPatent() : s === "rxcase" ? viewCases() : s === "rxrev" ? viewReview() : s === "rxread" ? viewReader() : s === "compare" ? viewCompare() :
+      html = (s === "issues" ? viewIssues() : s === "viewer" ? viewViewer() : s === "pages" ? viewPages() : s === "search" ? viewSearch() : s === "rules" ? viewRules() : s === "built" ? viewBuilt() : s === "ready" ? viewReady() : s === "research" ? viewResearch() : s === "rxcase" ? viewCases() : s === "rxrev" ? viewReview() : s === "rxread" ? viewReader() : s === "compare" ? viewCompare() :
         st.tab === "files" ? viewFiles() : st.tab === "exhibits" ? viewBuild() : st.tab === "settings" ? viewSettings() : viewHome()); showNav = true;
     }
     root.innerHTML = html;
@@ -941,7 +809,6 @@
     if (a === "back") { st.screen = st.screen === "viewer" && st.prev ? st.prev : st.screen === "rxread" ? (st.rx && st.rx.from) || "research" : /^rx/.test(st.screen || "") ? "research" : null; st.prev = null; render(); return; }
     if (a === "add") return addSheet();
     if (a === "pick") return picker.click();
-    if (a === "demo") return loadDemo(v);
     if (a === "issues") { st.filter = v || "all"; st.screen = "issues"; render(); return; }
     if (a === "filter") { st.filter = v; render(); return; }
     if (a === "open" || a === "fix") {
@@ -963,40 +830,25 @@
     if (a === "sexport") return exportSettings();
     if (a === "simport") return setPicker.click();
     if (a === "sexs") { S.hideEx = !S.hideEx; saveS(); render(); return; }
-    if (a === "slabs") { S.labs = !S.labs; saveS(); buzz(); render(); toast(S.labs ? "Patent check turned on under Research" : "Patent check hidden"); return; }
     if (a === "research") { st.screen = "research"; render(); return; }
-    if (a === "rxpat" || a === "rxcase" || a === "rxrev") { if (st.screen === "rxrev" && a === "rxrev") return rxRead("rev"); st.rx = { side: "theirs" }; st.screen = a; render(); return; }
-    if (a === "rxpread") return rxRead("pat");
+    if (a === "rxcase" || a === "rxrev") { if (st.screen === "rxrev" && a === "rxrev") return rxRead("rev"); st.rx = { side: "theirs" }; st.screen = a; render(); return; }
     if (a === "rxcread") return rxRead("case");
     if (a === "rxside") { st.rx = st.rx || {}; var sf = document.getElementById("rxf"), stx = document.getElementById("rxt"); if (sf) st.rx.file = sf.value; if (stx) st.rx.text = stx.value; st.rx.side = v; render(); return; }
     if (a === "rxkw") { st.rx.pat.keys.splice(+v, 1); render(); return; }
     if (a === "rxpsearch") return rxPatSearch();
     if (a === "rxcsearch") return rxCaseSearch();
-    if (a === "rxgp") { var ad = document.getElementById("rxadd"); if (ad && ad.value.trim()) st.rx.pat.keys.push(ad.value.trim()); return openUrl(X.googlePatentsUrl(st.rx.pat.keys)); }
     if (a === "rxcl") { var qq = document.getElementById("rxq"); if (qq) st.rx.cs.q = qq.value; return openUrl(X.courtListenerUrl(st.rx.cs.q, st.rx.court || "")); }
     if (a === "rxopen") return openUrl(v);
     if (a === "rxex") { var tx = document.getElementById("rxt"), fsel = document.getElementById("rxf"), ex = RX_EX[st.screen] && RX_EX[st.screen][+v]; if (!ex || !tx) return; st.rx = st.rx || {}; st.rx.text = ex[1]; st.rx.file = ""; if (fsel) fsel.value = ""; if (st.screen === "rxrev") st.rx.side = /^Our/.test(ex[0]) ? "ours" : "theirs"; render(); return; }
     if (a === "rxclear") { st.rx = st.rx || {}; st.rx.text = ""; var t2 = document.getElementById("rxt"); if (t2) { t2.value = ""; t2.focus(); } return; }
     if (a === "rxexhide" || a === "rxexshow") { var t3 = document.getElementById("rxt"), f3 = document.getElementById("rxf"); st.rx = st.rx || {}; if (t3) st.rx.text = t3.value; if (f3) st.rx.file = f3.value; S.hideEx = a === "rxexhide"; saveS(); render(); return; }
-    if (a === "rxpread1") return rxOpenPatent(+v);
     if (a === "rxcread1") return rxOpenCase(+v);
     if (a === "rxcopy") { var cc = st.rx.doc.cite || ""; try { await navigator.clipboard.writeText(cc); toast("Citation copied"); } catch (e) { inputSheet("Citation", cc, "", function () { }); } return; }
     if (a === "rxfindin") return inputSheet("Find in text", st.rx.doc.find || "", "Word or phrase", function (nv) { st.rx.doc.find = nv.trim(); render(); var m = document.querySelector(".reader mark"); if (m) m.scrollIntoView({ block: "center" }); else if (nv.trim()) toast("Not found"); });
     if (a === "rxreset") { st.rx = { side: (st.rx || {}).side || "theirs" }; render(true); return; }
     if (a === "rxfind") { var fd = st.rx.rev.findings[+v]; st.rx = { cs: { issues: [], keys: fd.q.split(" "), q: fd.q, focus: fd.title + " " + fd.why + " " + fd.q } }; st.screen = "rxcase"; render(true); if (rkey("courtlistener")) rxCaseSearch(); return; }
-    if (a === "skey") { var kk = v, names = { courtlistener: "CourtListener API token", uspto: "USPTO Open Data Portal API key" }; return inputSheet(names[kk], (S.keys || {})[kk] || "", "Leave empty to use the built-in key", function (nv) { S.keys = S.keys || {}; S.keys[kk] = nv.trim(); saveS(); render(); toast(nv.trim() ? "Your key is saved on this device" : "Using the built-in key"); }); }
-    if (a === "skeyhelp") return openUrl(v === "uspto" ? "https://data.uspto.gov/apis/getting-started" : "https://www.courtlistener.com/help/api/rest/");
-    if (a === "packets") return packets();
-    if (a === "sigview") { st.screen = "packets"; render(); return; }
-    if (a === "sigadd") { st.sigFor = +v; sigPicker.click(); return; }
-    if (a === "assemble") return assemble();
-    if (a === "checklist") { syncChecklist(f); await saveF(f); st.screen = "checklist"; render(); return; }
-    if (a === "clstat") { var ci = f.checklist.filter(function (c) { return c.id === v; })[0]; ci.status = { "To do": "Waiting", "Waiting": "Done", "Done": "To do" }[ci.status] || "To do"; await saveF(f); buzz(); render(); return; }
-    if (a === "clwho") { var cw = f.checklist.filter(function (c) { return c.id === v; })[0]; return inputSheet("Who is responsible?", cw.who || "", "Name, firm or side", async function (nv) { cw.who = nv.trim().slice(0, 40); await saveF(f); render(); }); }
-    if (a === "cladd") return inputSheet("New checklist item", "", "e.g. Officer's certificate, wire confirmation", async function (nv) { if (!nv.trim()) return; f.checklist.push({ id: uid(), fileId: null, title: nv.trim().slice(0, 120), who: "", status: "To do" }); await saveF(f); render(); });
-    if (a === "cldel") { f.checklist = f.checklist.filter(function (c) { return c.id !== v; }); await saveF(f); render(); return; }
-    if (a === "clpdf") return checklistShare();
-    if (a === "clbinder") { S.ex.binder = true; S.ex.checklist = true; saveS(); st.screen = null; st.tab = "exhibits"; render(); return build(); }
+    if (a === "skey") { var kk = v, names = { courtlistener: "CourtListener API token" }; return inputSheet(names[kk], (S.keys || {})[kk] || "", "Leave empty to use the built-in key", function (nv) { S.keys = S.keys || {}; S.keys[kk] = nv.trim(); saveS(); render(); toast(nv.trim() ? "Your key is saved on this device" : "Using the built-in key"); }); }
+    if (a === "skeyhelp") return openUrl("https://www.courtlistener.com/help/api/rest/");
     if (a === "search") { st.screen = "search"; render(); return; }
     if (a === "sres") { var file = f.files.filter(function (y) { return y.id === el.getAttribute("data-f"); })[0]; st.prev = "search"; st.view = { issue: null, fileId: file.id, page: +el.getAttribute("data-p"), label: file.label || file.name, img: null }; st.screen = "viewer"; render(); loadView(); return; }
     if (a === "rules") { st.screen = "rules"; render(); return; }
@@ -1012,7 +864,6 @@
     if (a === "sel") { if (st.sel[v]) delete st.sel[v]; else st.sel[v] = 1; buzz(); render(); return; }
     if (a === "prot" || a === "pdel" || a === "pmove") return pageAction(a, +v);
     if (a === "style") { S.ex.style = v; saveS(); render(); return; }
-    if (a === "mode") { S.ex.binder = v === "binder"; saveS(); render(); return; }
     if (a === "tg") { var o = el.getAttribute("data-o"); S[o][v] = !S[o][v]; saveS(); buzz(); render(); return; }
     if (a === "bpos") { S.bates.pos = v; saveS(); render(); return; }
     if (a === "build") return build();
@@ -1040,7 +891,7 @@
     // onboarding
     if (a === "onext") { st.onb++; render(); return; }
     if (a === "oskip") { st.onb = 3; render(); return; }
-    if (a === "oarea") { S.area = v; [].forEach.call(root.querySelectorAll('[data-a="oarea"]'), function (b) { b.classList.toggle("on", b.getAttribute("data-v") === v); }); if (v === "business" && document.getElementById("ocourt").value === "state") { document.getElementById("ocourt").value = "none"; document.getElementById("oregion").value = "all"; } if (v === "ip") document.getElementById("ocourt").value = "uspto"; if (v === "bankruptcy") document.getElementById("ocourt").value = "federal"; return; }
+    if (a === "oarea") { S.area = v; [].forEach.call(root.querySelectorAll('[data-a="oarea"]'), function (b) { b.classList.toggle("on", b.getAttribute("data-v") === v); }); return; }
     if (a === "ofinish") { S.name = document.getElementById("oname").value.trim(); S.court = document.getElementById("ocourt").value; S.state = document.getElementById("ostate").value; S.region = document.getElementById("oregion").value; S.onboarded = true; saveS(); st.unlocked = true; buzz("ok"); render(true); return; }
     // lock
     if (a === "pk") { if (st.pin.length < 4) { st.pin += v; buzz(); paintDots(); if (st.pin.length === 4) setTimeout(pinDone, 60); } return; }
@@ -1056,7 +907,6 @@
   });
   root.addEventListener("change", async function (e) {
     var el = e.target, a = el.getAttribute("data-a"); if (a === "bprefix" || a === "bstart") render();
-    if (a === "sigmap") { var f = cur(), sg = f.sig.signers[+el.getAttribute("data-s")]; sg.signed.map[+el.getAttribute("data-k")] = +el.value; await saveF(f); render(); }
   });
   function byId(id) { return cur().files.filter(function (x) { return x.id === id; })[0]; }
   function confirmSheet(msg, cb) { var b = sheet("<h3>" + h(msg) + '</h3><div class="row2 mt2"><button class="btn2 glass" id="cno">Cancel</button><button class="btn" id="cyes" style="background:linear-gradient(145deg,#ffb08f,#ff6a3d);box-shadow:none">Yes</button></div>'); b.querySelector("#cno").onclick = closeSheet; b.querySelector("#cyes").onclick = function () { closeSheet(); cb(); }; }

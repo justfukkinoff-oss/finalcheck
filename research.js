@@ -1,4 +1,4 @@
-/* Final✅️ research: patent prior-art check, case-law search and filing review.
+/* Final✅️ research: case-law search and filing review for criminal and habeas work.
    Text analysis runs on the device. Online searches send only the keywords the user approves. */
 (function (root) {
   "use strict";
@@ -29,43 +29,22 @@
   }
   function band(p) { return p >= 50 ? "high" : p >= 25 ? "medium" : "low"; }
 
-  /* ---------- patent drafts ---------- */
-  function readPatent(text) {
-    var t = String(text || "").replace(/\r/g, "");
-    var title = (t.match(/^\s*(?:title(?: of (?:the )?invention)?[:\s]+)?([^\n]{8,140})\n/i) || [])[1] || "";
-    var abs = (t.match(/abstract(?: of the disclosure)?[:\s]*\n?([\s\S]{40,1500}?)(?:\n\s*\n|$)/i) || [])[1] || "";
-    var ci = t.search(/(?:what is claimed is|we claim|i claim|claims?)\s*:?\s*\n?\s*1\s*[.)]/i), claims = [];
-    if (ci >= 0) {
-      var body = t.slice(ci).replace(/^[^\n]*?(?=1\s*[.)])/, "");
-      claims = body.split(/\n\s*(?=\d{1,3}\s*[.)]\s)/).map(function (c) { return c.replace(/\s+/g, " ").trim(); }).filter(function (c) { return /^\d{1,3}\s*[.)]/.test(c) && c.length > 20; }).slice(0, 60);
-    }
-    var indep = claims.filter(function (c) { return !/\bclaim\s+\d+/i.test(c.replace(/^\d+\s*[.)]\s*/, "")); });
-    var focus = (title + " " + abs + " " + indep.join(" ")) || t.slice(0, 6000);
-    return { title: title.trim(), abstract: abs.trim(), claims: claims, independent: indep, keywords: keywords(focus.length > 200 ? focus : t, 10), focus: focus.length > 200 ? focus : t.slice(0, 8000) };
-  }
-  function elements(claim) { return claim.replace(/^\d+\s*[.)]\s*/, "").split(/;|:\s/).map(function (s) { return s.trim(); }).filter(function (s) { return s.length > 12; }).slice(0, 12); }
-
-  var PATENT_GUIDE = [
-    ["Before you file", "You can still change anything. If a reference is close, narrow your claims to the features that are actually new in your invention, and describe those features in detail."],
-    ["Tell the USPTO what you know", "Applicants must disclose references they know are material to patentability (duty of candor, 37 C.F.R. 1.56), usually with an Information Disclosure Statement (37 C.F.R. 1.97-1.98)."],
-    ["Changing claims after filing", "Claims can be amended during examination, but new matter cannot be added (35 U.S.C. 132(a)). New features usually need a new application, such as a continuation-in-part."],
-    ["Your own earlier disclosure", "In the U.S., your own public disclosure less than one year before filing generally does not count against you (35 U.S.C. 102(b)(1)). Many other countries have no such grace period."],
-    ["Provisional applications", "A provisional application gives 12 months to file the full application and claim its date (35 U.S.C. 119(e))."],
-    ["Making or selling a product", "Infringement depends on the claims of patents still in force (term generally 20 years from filing, 35 U.S.C. 154). Options to discuss with counsel: design around claim elements, seek a license, confirm a patent has expired or lapsed, or get a freedom-to-operate opinion."],
-    ["Trademarks and copyright", "These use different tests (likelihood of confusion; substantial similarity). This check compares patent text only."]
-  ];
-
   /* ---------- case descriptions ---------- */
   var ISSUES = [
-    ["breach of contract", /breach(?:ed)? (?:of )?(?:the )?(?:contract|agreement)/i], ["negligence", /negligen/i], ["fraud", /\bfraud/i], ["wrongful termination", /wrongful(?:ly)? (?:termination|terminated|discharge)/i],
-    ["discrimination", /discriminat/i], ["retaliation", /retaliat/i], ["non-compete", /non-?compet|covenant not to compete/i], ["trade secret", /trade secret/i],
-    ["patent infringement", /patent infring|infring\w* (?:the |a |our )?patent/i], ["trademark infringement", /trademark|likelihood of confusion/i], ["copyright infringement", /copyright/i],
-    ["defamation", /defam|libel|slander/i], ["personal injury", /injur(?:y|ies|ed)/i], ["medical malpractice", /malpractice|standard of care/i], ["premises liability", /premises|slip(?:ped)? and fall/i],
-    ["product liability", /product liability|defective (?:product|design)/i], ["divorce", /divorce|dissolution of marriage/i], ["child custody", /custody|conservatorship/i], ["child support", /child support/i],
-    ["eviction", /evict|forcible detainer/i], ["foreclosure", /foreclos/i], ["bankruptcy", /bankrupt|chapter (?:7|11|13)/i], ["immigration", /asylum|removal proceeding|deportation|visa/i],
-    ["qualified immunity", /qualified immunity/i], ["excessive force", /excessive force/i], ["search and seizure", /search and seizure|fourth amendment|warrant/i], ["due process", /due process/i],
-    ["summary judgment", /summary judgment/i], ["motion to dismiss", /motion to dismiss|failure to state a claim/i], ["personal jurisdiction", /personal jurisdiction|minimum contacts/i], ["statute of limitations", /statute of limitations|time-?barred|limitations period/i],
-    ["arbitration", /arbitrat/i], ["class action", /class action|class certification/i], ["insurance coverage", /coverage|insurer|bad faith/i], ["securities fraud", /securities|10b-5/i], ["landlord tenant", /landlord|tenant|lease/i]
+    ["motion to suppress", /suppress|exclusionary rule/i], ["search warrant", /search warrant|warrantless|affidavit for (?:a )?(?:search )?warrant/i],
+    ["search and seizure", /search and seizure|fourth amendment|unreasonable search/i], ["consent to search", /consent to search|consensual search/i],
+    ["automobile exception", /traffic stop|automobile exception|inventory search/i], ["miranda and interrogation", /miranda|custodial interrogation|invocation of (?:counsel|rights)/i],
+    ["confession", /confession|admission|voluntariness/i], ["eyewitness identification", /line-?up|photo array|eyewitness|suggestive identification/i],
+    ["ineffective assistance of counsel", /ineffective assistance|deficient performance|prejudice under strickland|strickland/i], ["speedy trial", /speedy trial|sixth amendment right to a speedy/i],
+    ["due process", /due process|brady|favorable evidence|prosecutorial misconduct/i], ["double jeopardy", /double jeopardy/i],
+    ["confrontation", /confrontation clause|testimonial hearsay/i], ["jury selection", /batson|peremptory|voir dire/i],
+    ["sentencing", /sentence|sentencing guidelines|consecutive|enhancement/i], ["jury instructions", /jury instruction|lesser[- ]included/i],
+    ["sufficiency of the evidence", /sufficiency of the evidence|insufficient evidence/i], ["guilty plea", /guilty plea|plea agreement|nolo contendere|plea colloquy/i],
+    ["bail and detention", /bail|detention hearing|pretrial release/i], ["habeas corpus", /habeas|2254|2255|2241/i],
+    ["exhaustion", /exhaust(?:ion)?|procedural default|fair presentation/i], ["AEDPA deadline", /2244|antiterrorism|one-year|time-?barred|limitations period/i],
+    ["post-conviction relief", /post-?conviction|collateral attack|state habeas/i], ["probation violation", /probation violation|revocation hearing/i],
+    ["sex offender registration", /sex offender|registration requirement|sorna/i], ["immigration consequences", /deport|removal|padilla/i],
+    ["excessive force", /excessive force|prison conditions|deliberate indifference/i], ["qualified immunity", /qualified immunity/i]
   ];
   function readCase(text) {
     var t = String(text || ""), found = ISSUES.filter(function (i) { return i[1].test(t); }).map(function (i) { return i[0]; }).slice(0, 4);
@@ -78,19 +57,22 @@
     return q || keys.join(" ");
   }
   var COURTS = [
-    ["", "All courts"], ["scotus", "U.S. Supreme Court"], ["scotus ca1 ca2 ca3 ca4 ca5 ca6 ca7 ca8 ca9 ca10 ca11 cadc cafc", "Federal appeals courts"],
-    ["cafc", "Federal Circuit (patents)"], ["ca5 txnd txsd txed txwd", "Fifth Circuit and Texas federal courts"], ["tex texapp texcrimapp", "Texas state courts"]
+    ["", "All courts"], ["scotus", "U.S. Supreme Court"], ["scotus ca1 ca2 ca3 ca4 ca5 ca6 ca7 ca8 ca9 ca10 ca11 cadc", "Federal appeals courts"],
+    ["ca10 oklaed okland oklwd", "Tenth Circuit and Oklahoma federal courts"], ["okla oklacrimapp", "Oklahoma state courts"],
+    ["ca5 texapp texcrimapp", "Fifth Circuit and Texas state courts"]
   ];
 
   /* ---------- filing review (theirs or ours) ---------- */
   function cites(court, state) {
-    var fed = court === "federal", tx = court === "state" && state === "TX";
+    var fed = court === "federal";
+    /* Federal criminal and habeas papers follow the criminal rules and the habeas rules;
+       state practice varies, so state copies point at the court's own rules instead of guessing. */
     return {
-      sign: fed ? "Fed. R. Civ. P. 11(a)" : tx ? "Tex. R. Civ. P. 57" : "Your court's signing rule",
-      service: fed ? "Fed. R. Civ. P. 5" : tx ? "Tex. R. Civ. P. 21a" : "Your court's service rule",
-      relief: fed ? "Fed. R. Civ. P. 8(a)" : tx ? "Tex. R. Civ. P. 47" : "Your court's pleading rule",
-      challenge: fed ? "Fed. R. Civ. P. 12(b), 12(e), 12(f)" : tx ? "Tex. R. Civ. P. 91 (special exceptions)" : "Your court's rule for challenging pleadings",
-      privacy: fed ? "Fed. R. Civ. P. 5.2" : null
+      sign: fed ? "Fed. R. Crim. P. 49" : "Your court's local rules on signatures",
+      service: fed ? "Fed. R. Crim. P. 49" : "Your court's service rule",
+      relief: fed ? "Fed. R. Crim. P. 47" : "Your court's motion practice rule",
+      challenge: fed ? "Fed. R. Crim. P. 12(b)" : "Your court's rule for challenging a charging document",
+      privacy: fed ? "Fed. R. Crim. P. 49.1" : null
     };
   }
   function review(text, side, issues, ctx) {
@@ -146,17 +128,6 @@
   }
   function firstArray(o) { if (Array.isArray(o)) return o; if (!o || typeof o !== "object") return []; for (var k in o) { if (Array.isArray(o[k]) && o[k].length && typeof o[k][0] === "object") return o[k]; } for (var k2 in o) { var a = firstArray(o[k2]); if (a.length) return a; } return []; }
   function pick(o, re, depth) { depth = depth || 0; if (!o || typeof o !== "object" || depth > 3) return ""; for (var k in o) { if (re.test(k) && (typeof o[k] === "string" || typeof o[k] === "number")) return String(o[k]); } for (var k2 in o) { if (o[k2] && typeof o[k2] === "object") { var v = pick(o[k2], re, depth + 1); if (v) return v; } } return ""; }
-  async function patents(keys, apiKey) {
-    var base = "https://api.uspto.gov/api/v1/patent/applications/search?limit=50&q=", h = { "X-API-KEY": apiKey, Accept: "application/json" }, data;
-    try { data = await getJSON(base + encodeURIComponent("applicationMetaData.inventionTitle:(" + keys.join(" OR ") + ")"), h); if (!firstArray(data).length) throw 0; }
-    catch (e) { if (e && e.message && /key|Too many|reach/.test(e.message)) throw e; data = await getJSON(base + encodeURIComponent(keys.join(" ")), h); }
-    return firstArray(data).map(function (r) {
-      var num = pick(r, /^patentNumber$/i), app = pick(r, /^applicationNumberText$/i), pub = pick(r, /earliestPublicationNumber/i);
-      var id = num ? "US" + num.replace(/\D/g, "") : pub ? pub.replace(/\s/g, "") : "";
-      return { app: app.replace(/\D/g, ""), title: pick(r, /inventionTitle/i) || "Untitled", number: num ? "US " + num : pub || (app ? "App. " + app : ""), filed: pick(r, /^filingDate$/i), granted: pick(r, /grantDate/i), status: pick(r, /applicationStatusDescriptionText/i), who: pick(r, /applicantNameText|firstApplicantName|firstInventorName/i), abstract: pick(r, /abstract/i),
-        url: id ? "https://patents.google.com/patent/" + id + "/en" : app ? "https://patentcenter.uspto.gov/applications/" + app.replace(/\D/g, "") : "" };
-    });
-  }
   async function cases(q, court, token) {
     var url = "https://www.courtlistener.com/api/rest/v4/search/?type=o&order_by=" + encodeURIComponent("score desc") + "&q=" + encodeURIComponent(q) + (court ? "&court=" + encodeURIComponent(court) : "");
     var data = await getJSON(url, { Authorization: "Token " + token, Accept: "application/json" });
@@ -165,7 +136,6 @@
       return { opinionId: r.opinions && r.opinions[0] && r.opinions[0].id, name: r.caseName || r.caseNameFull || "Case", court: r.court || r.court_id || "", date: r.dateFiled || "", cite: (r.citation || []).join(", "), cited: r.citeCount || 0, snippet: snip.slice(0, 320), url: r.absolute_url ? "https://www.courtlistener.com" + r.absolute_url : "" };
     });
   }
-  function googlePatentsUrl(keys) { return "https://patents.google.com/?q=" + keys.map(function (k) { return encodeURIComponent("(" + k + ")"); }).join("&q=") + "&oq=" + encodeURIComponent(keys.join(" ")); }
   function courtListenerUrl(q, court) { return "https://www.courtlistener.com/?type=o&q=" + encodeURIComponent(q) + (court ? "&court=" + encodeURIComponent(court) : ""); }
 
   /* ---------- in-app reading (no leaving the app) ---------- */
@@ -185,21 +155,5 @@
     if (n) return b64bytes(nativeCall(n, url, headers, true));
     var res = await fetch(url, { headers: headers || {}, referrerPolicy: "no-referrer", credentials: "omit" }); if (!res.ok) throw new Error("HTTP " + res.status); return new Uint8Array(await res.arrayBuffer());
   }
-  /* Claims of a published application or patent, from the USPTO file wrapper documents (newest claims document). */
-  async function patentClaims(app, apiKey) {
-    if (!app) throw new Error("No application number for this record");
-    var h = { "X-API-KEY": apiKey, Accept: "application/json" };
-    var docs = firstArray(await getJSON("https://api.uspto.gov/api/v1/patent/applications/" + app + "/documents", h));
-    var cl = docs.filter(function (d) { return /^CLM$/i.test(pick(d, /^documentCode$/i)); });
-    if (!cl.length) cl = docs.filter(function (d) { return /claim/i.test(pick(d, /documentCodeDescriptionText|documentDescription/i)); });
-    if (!cl.length) throw new Error("No claims document in this record yet");
-    cl.sort(function (a, b) { return String(pick(b, /officialDate|mailDate/i)).localeCompare(String(pick(a, /officialDate|mailDate/i))); });
-    var url = "", bag = cl[0].downloadOptionBag || [];
-    bag.forEach(function (o) { if (!url && /pdf/i.test(o.mimeTypeIdentifier || "")) url = o.downloadUrl || o.downloadURI || ""; });
-    if (!url) url = pick(cl[0], /downloadUrl|downloadURI/i);
-    if (!url) throw new Error("The claims document cannot be downloaded");
-    return { bytes: await getBytes(url, { "X-API-KEY": apiKey }), date: pick(cl[0], /officialDate|mailDate/i) };
-  }
-
-  root.FRX = { keywords: keywords, overlap: overlap, band: band, readPatent: readPatent, elements: elements, PATENT_GUIDE: PATENT_GUIDE, readCase: readCase, caseQuery: caseQuery, COURTS: COURTS, review: review, patents: patents, cases: cases, googlePatentsUrl: googlePatentsUrl, courtListenerUrl: courtListenerUrl, terms: terms, opinion: opinion, patentClaims: patentClaims, htmlToText: htmlToText };
+  root.FRX = { keywords: keywords, overlap: overlap, band: band, readCase: readCase, caseQuery: caseQuery, COURTS: COURTS, review: review, cases: cases, courtListenerUrl: courtListenerUrl, terms: terms, opinion: opinion, htmlToText: htmlToText };
 })(window);

@@ -8,7 +8,7 @@ Final✅️ handles client documents for law firms. This page summarizes how the
 - No network use for documents. Files never leave the device unless the user taps Share or Save.
 - Strict Content Security Policy: scripts only from inside the app, no outside connections except the two research endpoints the user triggers, no plugins or frames.
 - The app loads from an internal, app-only address (`appassets.androidplatform.net`); the WebView has file access, mixed content, popups and permission requests turned off.
-- PDFs are opened with pdf.js with script evaluation turned off. Text from documents is escaped before it is shown.
+- PDF files are opened with pdf.js with script evaluation turned off. Text from documents is escaped before it is shown.
 - True redaction: redacted pages are rebuilt as images with the boxes burned in, and only the text outside the boxes is kept. Every fix is re-checked.
 - Hidden data scrub: author names, comments, form fields, attachments and scripts in PDFs; tracked changes, comments, hidden text and author names in Word files.
 - App lock: 4-digit PIN stored only as a salted PBKDF2-SHA256 hash (60,000 rounds), 5 tries before a growing wait, locks again after 2 minutes in the background.
@@ -17,7 +17,7 @@ Final✅️ handles client documents for law firms. This page summarizes how the
 - Only two Android permissions are requested: internet (for the optional research tools) and vibrate (haptic feedback).
 
 ## Online research (optional)
-- Patent check and case search send **only the search words shown on screen** to the USPTO Open Data Portal or CourtListener, and only when the user taps Search. Documents are never sent.
+- Case search sends **only the search words shown on screen** to CourtListener, and only when the user taps Search. Documents are never sent.
 - For an invention not yet filed, even keywords can reveal something. Users can remove words before searching, or skip the online search.
 - Users enter their own research keys in Settings. No key is compiled into the app.
 

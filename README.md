@@ -1,8 +1,8 @@
 <p align="center"><img src="icon-512.png" width="120" alt="Final✅️ logo"></p>
 <h1 align="center">Final✅️</h1>
-<p align="center"><b>Court-ready filings. Clean deal documents. Checked on your device.</b></p>
+<p align="center"><b>Court-ready criminal and habeas filings. Checked on your device.</b></p>
 
-Final✅️ is a native Android app (FinalCheck) that checks PDFs and Word files before they are filed or sent, fixes what it can, and builds the final package. Everything runs on the device: no account, no server, no uploads.
+Final✅️ is a native Android app (FinalCheck) for criminal defense and habeas corpus work. It checks PDFs, Word files, plain text, Markdown and CSV before they are filed, fixes what it can, and builds the final package. Everything runs on the device: no account, no server, no uploads.
 
 ## Get the app
 The app is not in the Play Store yet. Download the latest build:
@@ -17,12 +17,12 @@ The app is not in the Play Store yet. Download the latest build:
 - **Finds problems:** text still readable under black boxes, Social Security and account numbers, birth dates, minors' names, blank and sideways pages, wrong page sizes, scans that are not searchable, hidden author names and comments, file size limits, missing fonts.
 - **Fixes them:** true redaction, remove blank pages, turn pages upright, scrub hidden data, split to size, with undo for every change.
 - **Builds the filing:** exhibit cover sheets and labels, index with Bates ranges, Bates numbering, bookmarks.
-- **Deal work:** contract checks (placeholders, amounts that do not match their words, missing schedules, broken cross-references, blank signer names, mixed currencies, ambiguous dates), closing binders and signature packets.
-- **Closing tools:** signed pages put back into the final documents, and a closing checklist linked to the binder tabs.
-- **Word, scans and versions:** Word (.docx) checks and cleanup, on-device text recognition for scanned pages, compare two versions with a redline PDF.
+- **Formats:** PDF, Word (.docx), plain text, Markdown and CSV. Text formats are laid out as letter pages so they get the same checks and can be built into the filing.
+- **Scans and versions:** Word checks and cleanup, on-device text recognition for scanned pages, compare two versions with a redline PDF.
 - **Firm settings:** export one settings file and share it so the whole firm uses the same rules.
-- **Research (Beta):** review the other side's filing (or yours) for common mistakes with options and rule citations, and find similar court cases. Patent check is a Labs tool, off by default (Settings → Labs); it needs a free USPTO Open Data Portal key.
-- **Rules:** all 50 states and D.C., federal courts, the USPTO, and data-protection flags for eight regions, each linked to its official source.
+- **Research (Beta):** review the other side's filing (or yours) for common mistakes with options and rule citations, and find similar criminal and habeas cases on CourtListener.
+- **Rules:** all 50 states and D.C., federal criminal procedure (Fed. R. Crim. P. 49.1), the Rules Governing § 2254 Cases with the AEDPA deadline and exhaustion requirements, and data-protection flags for eight regions, each linked to its official source.
+- **Practice areas:** state criminal defense, federal criminal defense, federal habeas corpus, state post-conviction, appeals, and prison/civil rights.
 
 ## Security
 Files stay on the device: no server, no account, no upload. The app ships its own text-recognition engine, so even scanned pages are read offline. See [SECURITY.md](SECURITY.md) and the [privacy policy](PRIVACY.md). Report problems privately through the Security tab.

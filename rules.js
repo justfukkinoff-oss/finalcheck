@@ -6,14 +6,8 @@
   var FED = {
     name: "U.S. federal courts", cite: "Fed. R. Civ. P. 5.2", url: "https://www.law.cornell.edu/rules/frcp/rule_5.2",
     note: "Bankruptcy filings follow Fed. R. Bankr. P. 9037 and criminal filings Fed. R. Crim. P. 49.1 (which also limits home addresses to city and state). Each district sets its own e-filing size limit and local rules.",
-    r: { ssn: { must: true, how: "Show last 4 only" }, tin: { must: true, how: "Show last 4 only" }, dob: { must: true, how: "Show year only" }, minor: { must: true, how: "Use initials" }, acct: { must: true, how: "Show last 4 only" }, card: { must: true, how: "Show last 4 only" }, dl: { must: false, how: "Protect by seal or order if needed" }, anum: { must: false, how: "Protect by seal or order if needed" } },
+    r: { ssn: { must: true, how: "Show last 4 only" }, tin: { must: true, how: "Show last 4 only" }, dob: { must: true, how: "Show year only" }, minor: { must: true, how: "Use initials" }, acct: { must: true, how: "Show last 4 only" }, card: { must: false, how: "Show last 4 only" }, dl: { must: false, how: "Protect by seal or order if needed" }, anum: { must: false, how: "Protect by seal or order if needed" } },
     src: "mine"
-  };
-  var IP = {
-    name: "USPTO Patent Center", cite: "USPTO Patent Center PDF Guidelines", url: "https://www.uspto.gov/patents/apply/applying-online/efs-web-pdf-guidelines",
-    note: "PDF uploads up to 25 MB, pages no larger than Letter or A4, fonts embedded, no security settings or embedded code. Trademark (TEAS) attachments have their own limits.",
-    r: { ssn: { must: false, how: "Avoid in public filings" }, acct: { must: false, how: "Avoid in public filings" } }, maxMB: 25, pageSize: "letterA4", fonts: true, src: "mine",
-    sizeUrl: "https://www.uspto.gov/sites/default/files/documents/Top_25_Patent_Center_Questions.pdf"
   };
   /* Data-protection regions for business and cross-border work. These flag personal data for review; they do not decide compliance. */
   var REGIONS = {
@@ -29,27 +23,47 @@
     all: { name: "Global (all regions)", law: "Multiple data-protection laws", url: "", t: ["iban", "vat", "nino", "pan", "aadhaar", "sin", "swift", "email", "intlphone", "passport", "dob"] }
   };
   var AREAS = {
-    civil: { name: "Civil litigation", icon: "scale", types: ["ssn", "tin", "card", "acct", "dob", "dl", "passport", "minor"], binder: false },
-    business: { name: "Business, contracts and deals", icon: "brief", types: ["ssn", "tin", "card", "acct", "dob", "dl", "passport"], contracts: true, binder: true, intl: true },
-    ip: { name: "Intellectual property", icon: "bulb", types: ["ssn", "tin", "card", "acct"], contracts: true, fonts: true },
-    family: { name: "Family law", icon: "home", types: ["ssn", "tin", "card", "acct", "dob", "dl", "passport", "minor", "medical", "phone"] },
-    injury: { name: "Personal injury", icon: "heart", types: ["ssn", "tin", "card", "acct", "dob", "dl", "minor", "medical"] },
-    criminal: { name: "Criminal", icon: "shield", types: ["ssn", "tin", "card", "acct", "dob", "dl", "minor", "victim"] },
-    bankruptcy: { name: "Bankruptcy", icon: "coins", types: ["ssn", "tin", "card", "acct", "dob", "minor"], fed: true },
-    immigration: { name: "Immigration", icon: "globe", types: ["ssn", "tin", "card", "acct", "dob", "passport", "anum", "minor"], foreign: true }
+    criminal: { name: "State criminal defense", icon: "shield", types: ["ssn", "tin", "card", "acct", "dob", "dl", "minor", "victim"] },
+    fedcrim: { name: "Federal criminal defense", icon: "scale", types: ["ssn", "tin", "card", "acct", "dob", "dl", "minor", "victim"], fed: true },
+    habeas: { name: "Federal habeas corpus", icon: "lock", types: ["ssn", "tin", "card", "acct", "dob", "minor", "anum"], fed: true, habeas: "federal" },
+    postconv: { name: "State post-conviction", icon: "rep", types: ["ssn", "tin", "dob", "minor", "dl"], habeas: "state" },
+    appeal: { name: "Appeals", icon: "book", types: ["ssn", "tin", "dob", "minor"] },
+    rights: { name: "Prison and civil rights", icon: "heart", types: ["ssn", "tin", "acct", "dob", "minor", "medical"] }
   };
-  var COURTS = { state: "State court", federal: "Federal court", uspto: "USPTO (patents)", none: "No court (deals and contracts)" };
+  var COURTS = { state: "State court", federal: "Federal court" };
+  /* What a habeas petition has to contain. Each item names its source so it can be checked. */
+  var HABEAS = {
+    federal: {
+      name: "Federal habeas corpus", cite: "28 U.S.C. \u00a7 2254 and the Rules Governing \u00a7 2254 Cases",
+      url: "https://www.uscourts.gov/sites/default/files/rules_governing_section_2254_cases_0.pdf",
+      note: "\u00a7 2255 motions (federal prisoners) follow the same one-year limit and go to the sentencing court.",
+      items: [
+        ["One-year deadline", "AEDPA allows one year from the date the judgment became final, with limited tolling (28 U.S.C. \u00a7 2244(d)). Work out the date before anything else.", "https://www.law.cornell.edu/uscode/text/28/2244"],
+        ["Exhaustion", "State remedies must be exhausted unless an exception applies (28 U.S.C. \u00a7 2254(b)(1)). Name each claim and show how it was raised.", "https://www.law.cornell.edu/uscode/text/28/2254"],
+        ["The standard form", "Rule 2(d) requires the petition on the official form. Rule 2(c) requires the custody, the custodian, the facts, the relief requested, and a signature under penalty of perjury.", "https://www.uscourts.gov/sites/default/files/rules_governing_section_2254_cases_0.pdf"],
+        ["Where to file", "A state prisoner may file in the district where held or where the conviction was entered (28 U.S.C. \u00a7 2241(d)).", "https://www.law.cornell.edu/uscode/text/28/2241"]
+      ]
+    },
+    state: {
+      name: "State post-conviction", cite: "Your state's post-conviction statute and form",
+      url: "",
+      note: "Time limits are short and differ by state, and many states require their own verified form. Confirm the statute for your state before filing.",
+      items: [
+        ["Time limit", "Most states set a deadline measured from the judgment or from the date a direct appeal ended. Confirm it in your state's statute.", ""],
+        ["Verification", "State petitions usually must be verified or signed under oath. Check your state's form and notary requirements.", ""],
+        ["Exhaustion and record", "Include the claims raised on direct appeal and the record cites, so the same claims are not treated as defaulted.", ""]
+      ]
+    }
+  };
 
   function pack(st) {
     if (st.court === "federal") return FED;
-    if (st.court === "uspto") return IP;
-    if (st.court === "none") return { name: "No court filing", r: {}, note: "Contract, data room and closing checks only.", src: "mine" };
     return STATES[st.state] || STATES.TX;
   }
   /* The active profile used by the checker. */
   function profile(st) {
     st = st || {};
-    var p = pack(st), area = AREAS[st.area] || AREAS.civil, reg = REGIONS[st.region || "none"] || REGIONS.none;
+    var p = pack(st), area = AREAS[st.area] || AREAS.criminal, reg = REGIONS[st.region || "none"] || REGIONS.none;
     var types = area.types.slice();
     (reg.t || []).forEach(function (t) { if (types.indexOf(t) < 0) types.push(t); });
     (st.custom || []).length && types.push("custom");
@@ -58,15 +72,15 @@
       packName: p.name + (p.cite ? " · " + p.cite : ""), packShort: st.court === "state" || !st.court ? (STATES[st.state] || STATES.TX).name : p.name,
       areaName: area.name, regionName: reg.name, area: area, region: reg, pack: p, types: types,
       maxMB: o.maxMB != null ? +o.maxMB : (p.maxMB || 0),
-      pageSize: o.pageSize || p.pageSize || (st.region && st.region !== "none" && st.court === "none" ? "letterA4" : "letter"),
+      pageSize: o.pageSize || p.pageSize || "letter",
       requireText: o.requireText != null ? !!o.requireText : !!p.requireText,
-      fonts: !!(p.fonts || area.fonts || o.fonts), flagForeign: !!(area.foreign || area.intl || (st.region && st.region !== "none")),
-      contracts: !!(area.contracts || st.court === "none"), intl: !!(area.intl || (st.region && st.region !== "none")),
+      fonts: !!(p.fonts || area.fonts || o.fonts), flagForeign: !!(st.region && st.region !== "none"),
+      habeas: area.habeas ? HABEAS[area.habeas] : null,
       custom: st.custom || [], verified: p.src === "mine" ? "Nov 2026 against the official rule text" : "Oct 2026 in a compiled 50-state table (confirm with the official rule)",
       cite: function (kind) {
         if (kind === "redact") return p.cite ? { text: p.cite, url: p.url } : null;
         if (kind === "size") return o.maxMB != null ? { text: "Your setting" } : (p.sizeUrl ? { text: p.cite, url: p.sizeUrl } : null);
-        if (kind === "pagesize" || kind === "format" || kind === "fonts") return st.court === "uspto" ? { text: p.cite, url: p.url } : null;
+        if (kind === "pagesize" || kind === "format" || kind === "fonts") return null;
         if (kind === "translation") return reg.law ? { text: reg.law, url: reg.url } : null;
         return null;
       },
@@ -80,6 +94,6 @@
     };
     return prof;
   }
-  root.FRR = { STATES: STATES, FED: FED, IP: IP, REGIONS: REGIONS, AREAS: AREAS, COURTS: COURTS, profile: profile, pack: pack,
-    SOURCE_NOTE: "Final✅️ checked the federal rules, the USPTO guidelines and 29 state rules plus D.C. against their official text in November 2026. The other 21 state packs come from DocArmor's 50-state table (checked against official text in October 2026) and are labeled so you can confirm them. Always open the linked rule, along with local rules and any judge's standing orders." };
+  root.FRR = { STATES: STATES, FED: FED, REGIONS: REGIONS, HABEAS: HABEAS, AREAS: AREAS, COURTS: COURTS, profile: profile, pack: pack,
+    SOURCE_NOTE: "Final\u2705\ufe0f checked the federal rules, the habeas rules and 29 state rules plus D.C. against their official text in November 2026. The other 21 state packs come from a compiled 50-state table (checked against official text in October 2026) and are labeled so you can confirm them. Always open the linked rule, along with local rules, standing orders and the habeas form itself." };
 })(window);
