@@ -123,11 +123,24 @@
   }
 
   /* ---------- online search (opt-in) ---------- */
-  function nativeHttp() { try { return root.FC && root.FC.native() ? root.FC : null; } catch (e) { return null; } }
+  /* In the Android app every request goes through the native bridge, so the
+     network stack is the app's own and no cross-origin rule applies. */
+  function nativeHttp() { try { var c = root.FinalCheck; return c && c.httpRequest ? c : null; } catch (e) { return null; } }
+  function statusError(code) {
+    return code === 401 || code === 403 ? "The key was not accepted. Check it in Settings."
+      : code === 429 ? "Too many searches. Wait a minute and try again."
+      : "HTTP " + code;
+  }
+  function nativeCall(n, url, headers, binary) {
+    var out = JSON.parse(n.httpRequest("GET", url, JSON.stringify(headers || {}), !!binary));
+    if (out.error) throw new Error("The service could not be reached. Check your connection and try again.");
+    if (out.status >= 400) throw new Error(statusError(out.status));
+    return out.body;
+  }
   async function getJSON(url, headers) {
     var n = nativeHttp();
-    if (n) { var r = await n.httpGet(url, headers || {}); if (r.status >= 400) throw new Error(r.status === 401 || r.status === 403 ? "The key was not accepted. Check it in Settings." : r.status === 429 ? "Too many searches. Wait a minute and try again." : "HTTP " + r.status); return JSON.parse(r.text); }
-    var res; try { res = await fetch(url, { headers: headers || {}, referrerPolicy: "no-referrer", credentials: "omit" }); } catch (e) { throw new Error("Could not reach the service from this browser. Use the Android or iPhone app, or open the search in your browser."); }
+    if (n) return JSON.parse(nativeCall(n, url, headers, false));
+    var res; try { res = await fetch(url, { headers: headers || {}, referrerPolicy: "no-referrer", credentials: "omit" }); } catch (e) { throw new Error("Could not reach the service. Check your connection and try again."); }
     if (!res.ok) throw new Error(res.status === 401 || res.status === 403 ? "The key was not accepted. Check it in Settings." : res.status === 429 ? "Too many searches. Wait a minute and try again." : "HTTP " + res.status);
     return res.json();
   }
@@ -166,9 +179,10 @@
     if (!t) t = htmlToText(o.html_with_citations || o.html || o.html_lawbox || o.html_columbia || o.xml_harvard || "");
     return { text: t, author: o.author_str || "", type: o.type || "" };
   }
+  function b64bytes(s) { var b = atob(String(s).replace(/^data:[^,]+,/, "")), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
   async function getBytes(url, headers) {
     var n = nativeHttp();
-    if (n) { var r2 = await n.httpGet(url, headers || {}); if (r2.status >= 400) throw new Error("HTTP " + r2.status); return r2.bytes; }
+    if (n) return b64bytes(nativeCall(n, url, headers, true));
     var res = await fetch(url, { headers: headers || {}, referrerPolicy: "no-referrer", credentials: "omit" }); if (!res.ok) throw new Error("HTTP " + res.status); return new Uint8Array(await res.arrayBuffer());
   }
   /* Claims of a published application or patent, from the USPTO file wrapper documents (newest claims document). */

@@ -1,5 +1,4 @@
-# FinalCheck keeps its JavaScript interface reachable from the WebView.
+# FinalCheck keeps its JavaScript bridge entry points.
 -keepclassmembers class com.finalcheck.app.NativeBridge {
-    @android.webkit.JavascriptInterface <methods>;
+    public *;
 }
--keep class com.finalcheck.app.NativeBridge { *; }

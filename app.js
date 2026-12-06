@@ -1,4 +1,4 @@
-/* Final✅️ app UI. All processing happens on this device. */
+/* Final✅️ (FinalCheck) app UI. All processing happens on this device. */
 (function () {
   "use strict";
   var E = window.FRE, R = window.FRR, V = "1.1.0";
@@ -91,7 +91,7 @@
 
   /* ---------- feedback ---------- */
   function buzz(kind) {
-    if (window.FC && FC.haptic(kind)) return;
+    if (nativeApp()) { try { window.FinalCheck.haptic(kind === "ok" ? "ok" : "light"); return; } catch (e) { /* ignore */ } }
     try { if (navigator.vibrate) navigator.vibrate(kind === "ok" ? [12, 40, 18] : 10); } catch (e) { /* ignore */ }
   }
   var toastT;
@@ -128,7 +128,7 @@
   var picker = document.createElement("input"); picker.type = "file"; picker.accept = "application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"; picker.multiple = true; picker.style.display = "none"; document.body.appendChild(picker);
   picker.addEventListener("change", function () { var fl = [].slice.call(picker.files || []); picker.value = ""; if (fl.length) addFiles(fl); });
   async function newFiling(name) { var f = { id: uid(), name: name || "New filing " + new Date().toLocaleDateString(), created: Date.now(), updated: Date.now(), files: [], outputs: [], log: [], dismissed: {} }; await saveF(f); st.filings.unshift(f); st.fid = f.id; return f; }
-  function persist() { try { if (navigator.storage && navigator.storage.persist && !(window.FC && FC.native())) navigator.storage.persist(); } catch (e) { } }
+  function persist() { try { if (navigator.storage && navigator.storage.persist && !nativeApp()) navigator.storage.persist(); } catch (e) { } }
   async function addFiles(list) {
     persist();
     var f = cur() || await newFiling(); st.busy = "Adding files"; render();
@@ -214,12 +214,11 @@
   function loadScript(src) { return new Promise(function (res, rej) { var sc = document.createElement("script"); sc.src = src; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); }); }
   async function getOcr() {
     if (ocrWorker) return ocrWorker;
-    var local = false;
-    try { local = (await fetch("ocr/tesseract.min.js", { method: "HEAD" })).ok; } catch (e) { local = false; }
-    if (!window.Tesseract) await loadScript(local ? "ocr/tesseract.min.js" : "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
-    var base = new URL(".", location.href).href;
-    var opts = local ? { workerPath: base + "ocr/worker.min.js", corePath: base + "ocr/core/", langPath: base + "ocr/lang", gzip: true } : { langPath: "https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int", gzip: true }; /* web: engine and language file only from cdn.jsdelivr.net (allowed by the CSP) */
-    ocrWorker = await window.Tesseract.createWorker("eng", 1, opts);
+    /* The engine, the WebAssembly core and the English language file ship inside
+       the APK, so text recognition works offline and nothing is downloaded. */
+    var base = new URL("./ocr/", location.href).href;
+    if (!window.Tesseract) await loadScript(base + "tesseract.min.js");
+    ocrWorker = await window.Tesseract.createWorker("eng", 1, { workerPath: base + "worker.min.js", corePath: base + "core/", langPath: base + "lang/", gzip: false });
     return ocrWorker;
   }
   async function runOcr(f, file, pages) {
@@ -232,7 +231,7 @@
       }, function (p) { st.pct = p; setPct(); });
       await newVersion(f, file, out, "Made page" + (pages.length > 1 ? "s " : " ") + pages.join(", ") + " searchable (text recognition)");
       await saveF(f); buzz("ok"); toast("Scanned pages are now searchable"); await runCheck(true);
-    } catch (e) { st.busy = ""; render(); toast("Text recognition is not available right now. Connect once to download it, or use the Android app."); }
+    } catch (e) { st.busy = ""; render(); toast("Text recognition could not start. Close the app and try again."); }
   }
 
   /* ---------- compare (redline) ---------- */
@@ -271,20 +270,17 @@
 
   /* ---------- output: share / save ---------- */
   function b64(u8) { var s = "", CH = 0x8000; for (var i = 0; i < u8.length; i += CH) s += String.fromCharCode.apply(null, u8.subarray(i, i + CH)); return btoa(s); }
+  function nativeApp() { return !!(window.FinalCheck && window.FinalCheck.isNative && window.FinalCheck.isNative()); }
   function clean(n) { return String(n || "FinalCheck").replace(/[^A-Za-z0-9 ._()-]/g, "").replace(/\s+/g, " ").trim().slice(0, 80) || "FinalCheck"; }
   function mimeOf(name) { return /\.docx$/i.test(name) ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : /\.json$/i.test(name) ? "application/json" : "application/pdf"; }
   async function share(bytes, name, mime) {
     name = clean(name); if (!/\.(pdf|docx|json)$/i.test(name)) name += ".pdf"; mime = mime || mimeOf(name);
-    if (window.FC && FC.native()) { try { await FC.share(bytes, name, mime); return; } catch (e) { if (!/cancel/i.test(e.message || "")) toast("Share failed: " + (e.message || e)); return; } }
-    try { var file = new File([bytes], name, { type: mime }); if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+    if (nativeApp()) { window.FinalCheck.shareFile(b64(bytes), name, mime); return; }
     download(bytes, name, mime);
   }
-  var IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  var STANDALONE = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
   async function saveFile(bytes, name) {
     name = clean(name); if (!/\.(pdf|docx|json)$/i.test(name)) name += ".pdf";
-    if (window.FC && FC.native()) { try { var p2 = await FC.save(bytes, name, mimeOf(name)); buzz("ok"); toast("Saved to " + (p2 || "Documents/FinalCheck")); return; } catch (e) { toast("Save failed: " + (e.message || e)); return; } }
-    if (IOS) { toast("Choose Save to Files"); return share(bytes, name, mimeOf(name)); } /* iPhone: the share sheet has Save to Files */
+    if (nativeApp()) { window.FinalCheck.saveFile(b64(bytes), name, mimeOf(name)); return; }
     download(bytes, name, mimeOf(name));
   }
   function download(bytes, name, mime) { var u = URL.createObjectURL(new Blob([bytes], { type: mime || mimeOf(name) })), a = document.createElement("a"); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); toast("Downloaded " + name); }
@@ -429,26 +425,6 @@
       ["Our declaration (not sworn)", "IN THE UNITED STATES DISTRICT COURT FOR THE WESTERN DISTRICT OF TEXAS\nCivil Action No. 1:26-cv-00000\n\nDECLARATION OF ALEX MORGAN\n\nI, Alex Morgan, state as follows: I am the operations manager of the plaintiff company. On May 1, 2026, I received the shipment described in Exhibit C. The goods were damaged.\n\nSigned on May 20, 2026.\n/s/ Alex Morgan"]
     ]
   };
-  /* ---------- license codes (firms pay directly; the code unlocks the firm name and seats) ---------- */
-  function b64u(x) { x = String(x).replace(/-/g, "+").replace(/_/g, "/"); while (x.length % 4) x += "="; var b = atob(x), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
-  async function verifyLicense(code) {
-    var pub = window.FR_LICENSE_PUB; if (!pub) throw new Error("License checking is not set up in this build yet");
-    var m = /^FR1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(String(code || "").trim()); if (!m) throw new Error("That is not a Final✅️ license code");
-    var key = await crypto.subtle.importKey("spki", b64u(pub), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
-    var body = b64u(m[1]), ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64u(m[2]), body);
-    if (!ok) throw new Error("This code is not valid");
-    var p = JSON.parse(new TextDecoder().decode(body));
-    return { firm: p.f, seats: p.s, issued: p.i, until: p.e, id: p.id, expired: new Date(p.e + "T23:59:59") < new Date() };
-  }
-  st.lic = null;
-  (async function () { if (S.license) { try { st.lic = await verifyLicense(S.license); } catch (e) { st.lic = { bad: true }; } if (S.onboarded && st.tab === "settings") render(); } })();
-  function licRow() {
-    function li(act, t, sub) { return '<button class="li" data-a="' + act + '"><span class="tx"><b>' + h(t) + "</b><small>" + h(sub) + "</small></span>" + ic("chev", 18) + "</button>"; }
-    var L = st.lic;
-    var t = L && !L.bad ? (L.expired ? "License expired" : "Licensed to " + L.firm) : "Free pilot";
-    var sub = L && !L.bad ? L.seats + " " + (L.seats === 1 ? "person" : "people") + " · " + (L.expired ? "ended " : "until ") + L.until : L && L.bad ? "The saved code could not be checked · tap to enter a new one" : "Have a license code? Tap to enter it";
-    return '<div class="sec"><b>License</b></div><div class="glass list">' + li("slic", t, sub) + (S.license ? li("slicoff", "Remove license code", "Goes back to the free pilot") : "") + "</div>";
-  }
   function exBlock(kind) {
     var L = RX_EX[kind]; if (!L) return "";
     if (S.hideEx) return '<button class="lnk sm" data-a="rxexshow" style="display:block;margin:8px 0 0">Show example prompts</button>';
@@ -820,13 +796,12 @@
       '<div class="sec"><b>Redaction list</b></div><div class="glass" style="border-radius:24px;padding:14px"><textarea class="inp" id="custom" rows="3" placeholder="One per line: client names, project code names, prices">' + h((S.custom || []).join("\n")) + '</textarea><button class="btn2 glass mt" data-a="scustom">Save list</button></div>' +
       '<div class="sec"><b>Firm settings</b></div><div class="glass list">' + li("sexport", "Share firm settings file", "Practice, court, size limits, redaction list, exhibit and Bates style") + li("simport", "Load a firm settings file", "Use the same setup as your team") + "</div>" +
       '<div class="sec"><b>Online research (optional)</b></div><div class="glass list">' + ['courtlistener', 'uspto'].map(function (kk) { var r = rkey(kk), nm = kk === 'uspto' ? 'USPTO key' : 'CourtListener key'; return li('skey" data-v="' + kk, nm, r ? (r.own ? 'Your own key' : 'Built-in key') + ' · tap to use your own' : 'Not set · tap to add'); }).join('') + li('skeyhelp" data-v="courtlistener', 'Get a free CourtListener key', 'courtlistener.com') + li('skeyhelp" data-v="uspto', 'Get a USPTO key', 'Needs a USPTO.gov account with two-step login') + '</div>' +
-      licRow() +
       '<div class="sec"><b>Research examples</b></div><div class="glass list">' + li('sexs', 'Show example prompts', 'Fictional examples on Review a filing and Similar cases', '<span class="tg' + (S.hideEx ? ' off' : '') + '"></span>') + '</div>' +
       '<div class="sec"><b>Labs</b></div><div class="glass list">' + li('slabs', 'Patent check (Labs)', 'Early tool for patent firms. Off by default.', '<span class="tg' + (S.labs ? '' : ' off') + '"></span>') + '</div>' +
       '<div class="sec"><b>Security and look</b></div><div class="glass list">' + li("spin", S.pin ? "Change PIN" : "Set a PIN lock", S.pin ? "Locks when opened and after 2 minutes away" : "Optional · recommended for client files") + (S.pin ? li("spinoff", "Remove PIN", "Open the app without a PIN (asks for your current PIN first)") : "") +
       li("sstyle", "Aurora style", "Animated glow look (dark mode)", tgl("", S.style !== "classic")) + li("stheme", "Light mode", "", tgl("", S.theme === "light")) + li("sbig", "Large text", "", tgl("", S.big)) + "</div>" +
       '<div class="sec"><b>Help</b></div><div class="glass list">' + li("guide", "Interactive guide", "Step-by-step walkthrough") + li("demo\" data-v=\"court", "Load court demo", "Fictional filing with common problems") + li("demo\" data-v=\"deal", "Load deal demo", "Fictional purchase agreement and signature pages") + li("site", "Final✅️ website", "") + li("reset", "Delete all data on this device", "Filings, files and settings") + "</div>" +
-      '<p class="disc">Everything runs on this device. Final✅️ flags common filing and contract problems; it is not legal advice and does not guarantee a court will accept a filing.</p></main>';
+      '<p class="disc">Everything runs on this device. Final✅️ flags common filing and contract problems; it is not legal advice and does not guarantee a court will accept a filing. © 2026 Final✅️.</p></main>';
   }
   function paintDots() { var d = root.querySelectorAll(".dots i"); if (!d.length) return render(); [].forEach.call(d, function (x, i) { x.className = st.pin.length > i ? "f" : ""; }); }
   function viewLock() {
@@ -934,8 +909,6 @@
       html = (s === "issues" ? viewIssues() : s === "viewer" ? viewViewer() : s === "pages" ? viewPages() : s === "search" ? viewSearch() : s === "rules" ? viewRules() : s === "built" ? viewBuilt() : s === "ready" ? viewReady() : s === "packets" ? viewPackets() : s === "checklist" ? viewChecklist() : s === "research" ? viewResearch() : s === "rxpat" ? viewPatent() : s === "rxcase" ? viewCases() : s === "rxrev" ? viewReview() : s === "rxread" ? viewReader() : s === "compare" ? viewCompare() :
         st.tab === "files" ? viewFiles() : st.tab === "exhibits" ? viewBuild() : st.tab === "settings" ? viewSettings() : viewHome()); showNav = true;
     }
-    if (IOS && !STANDALONE && !(window.FC && FC.native()) && S.onboarded && !(S.pin && !st.unlocked) && !st.setPin && !st.screen && st.tab === "check" && !st.busy && !(function () { try { return localStorage.getItem("fr.iosTip"); } catch (e) { return 1; } })())
-      html += '<div class="iostip glass"><span class="ic gG">' + ic("share", 18, "#04140b") + '</span><div><b>Install on your iPhone</b><small>Tap <b>Share</b> in Safari, then <b>Add to Home Screen</b>. Final✅️ then opens like an app and works offline.</small></div><button data-a="iostip" aria-label="Close">' + ic("x", 18) + "</button></div>";
     root.innerHTML = html;
     syncNav(showNav);
     requestAnimationFrame(function () {
@@ -957,7 +930,6 @@
     var el = e.target.closest("[data-a]"); if (!el) return;
     var a = el.getAttribute("data-a"), v = el.getAttribute("data-v"), f = cur();
     if (["desc", "bprefix", "bstart", "q"].indexOf(a) >= 0) return;
-    if (a === "iostip") { try { localStorage.setItem("fr.iosTip", "1"); } catch (e) { } render(); return; }
     if (a === "tab") { st.tab = v; st.screen = null; render(); return; }
     if (a === "back") { st.screen = st.screen === "viewer" && st.prev ? st.prev : st.screen === "rxread" ? (st.rx && st.rx.from) || "research" : /^rx/.test(st.screen || "") ? "research" : null; st.prev = null; render(); return; }
     if (a === "add") return addSheet();
@@ -983,8 +955,6 @@
     if (a === "redline") return saveRedline();
     if (a === "sexport") return exportSettings();
     if (a === "simport") return setPicker.click();
-    if (a === "slic") return inputSheet("License code", "", "Paste the code you received (starts with FR1.)", async function (nv) { nv = nv.trim(); if (!nv) return; try { var L = await verifyLicense(nv); S.license = nv; saveS(); st.lic = L; buzz("ok"); render(); toast(L.expired ? "This license has expired (" + L.until + ")" : "Licensed to " + L.firm + " until " + L.until); } catch (e) { toast(e.message || "This code is not valid"); } });
-    if (a === "slicoff") { S.license = ""; st.lic = null; saveS(); render(); toast("License code removed"); return; }
     if (a === "sexs") { S.hideEx = !S.hideEx; saveS(); render(); return; }
     if (a === "slabs") { S.labs = !S.labs; saveS(); buzz(); render(); toast(S.labs ? "Patent check turned on under Research" : "Patent check hidden"); return; }
     if (a === "research") { st.screen = "research"; render(); return; }
@@ -1058,7 +1028,7 @@
     if (a === "stheme") { S.theme = S.theme === "light" ? "dark" : "light"; saveS(); applyLook(); render(); return; }
     if (a === "sbig") { S.big = !S.big; saveS(); applyLook(); render(); return; }
     if (a === "guide") return openUrl("guide.html");
-    if (a === "site") return openUrl("https://github.com/justfukkinoff-oss/finalcheck#readme");
+    if (a === "site") return openUrl("https://github.com/justfukkinoff-oss/finalcheck");
     if (a === "reset") return confirmSheet("Delete every filing, file and setting on this device?", async function () { for (var s of ["filings", "blobs", "an"]) await tx(s, "readwrite", function (x) { return x.clear(); }); localStorage.removeItem("fr.settings"); location.reload(); });
     // onboarding
     if (a === "onext") { st.onb++; render(); return; }
@@ -1105,8 +1075,7 @@
     var a = S.pin.split("$"), ok;
     if (a[0] === "p3") ok = eqc(await pbk(p, unhex(a[2]), +a[1]), a[3]);
     else if (a[0] === "p2") ok = eqc(await pbk(p, unhex(a[1]), 210000), a[2]);
-    /* "fileready:" is the salt of the pre-rename PIN format, kept so an older PIN still unlocks once. */
-    else { var salts = ["finalcheck:", "fileready:"]; ok = false; for (var si = 0; si < salts.length && !ok; si++) ok = eqc(hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salts[si] + p)))), S.pin); }
+    else ok = eqc(hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("finalcheck:" + p)))), S.pin);
     if (ok && (a[0] !== "p3" || +a[1] !== PIN_ITER)) { S.pin = await pinHash(p); saveS(); } /* upgrade older formats */
     return ok;
   }
@@ -1115,7 +1084,7 @@
   function setLockState(o) { try { localStorage.setItem("fr.lock", JSON.stringify(o)); } catch (e) { } }
   async function pinDone() {
     var p = st.pin; st.pin = "";
-    if (!(window.crypto && crypto.subtle)) { toast("This browser cannot store a PIN safely. Use the Android app or a secure (https) page."); render(); return; }
+    if (!(window.crypto && crypto.subtle)) { toast("This device cannot store a PIN safely. Try again after restarting the app."); render(); return; }
     if (st.setPin === 3) { var Lr = lockState(); if (Lr.until && Date.now() < Lr.until) { toast("Too many tries. Wait " + Math.ceil((Lr.until - Date.now()) / 1000) + " seconds."); render(); return; } if (await pinOk(p)) { S.pin = ""; saveS(); setLockState({}); st.setPin = 0; buzz("ok"); toast("PIN removed"); } else { Lr.n = (Lr.n || 0) + 1; if (Lr.n >= 5) Lr.until = Date.now() + Math.min(3600, 30 * Math.pow(2, Lr.n - 5)) * 1000; setLockState(Lr); buzz(); toast("Wrong PIN"); } render(); return; }
     if (st.setPin === 1) { st.firstPin = p; st.setPin = 2; render(); return; }
     if (st.setPin === 2) { if (p === st.firstPin) { S.pin = await pinHash(p); st.firstPin = ""; saveS(); setLockState({}); st.setPin = 0; st.unlocked = true; buzz("ok"); toast("PIN set"); } else { st.setPin = 1; st.firstPin = ""; toast("PINs did not match. Try again."); } render(); return; }
@@ -1131,7 +1100,7 @@
     if (S.pin && st.unlocked && hiddenAt && Date.now() - hiddenAt > 120000) { st.unlocked = false; closeSheet(); render(); }
   });
   function openUrl(u) {
-    if (/^https?:/.test(u) && window.FC && FC.openUrl(u)) return;
+    if (/^https?:/.test(u) && nativeApp()) { window.FinalCheck.openUrl(u); return; }
     if (/^https?:/.test(u)) { window.open(u, "_blank", "noopener"); return; }
     location.href = u;
   }
@@ -1145,7 +1114,13 @@
     if (!window.pdfjsLib) { root.innerHTML = '<div class="empty"><h2>Could not load the PDF reader</h2><p>Reload the app. If this keeps happening, update your phone’s WebView.</p></div>'; return; }
     render(true);
     var f = cur(); if (f && f.files.length && !f.result) runCheck(true);
-    if (window.FC) FC.onBack(function () { if (document.querySelector(".sheetbg")) return closeSheet(); if (st.screen) { st.screen = null; render(); } else if (st.tab !== "check") { st.tab = "check"; render(); } else FC.exit(); });
+    /* Hardware back button: the native shell asks this before leaving the app. */
+    window.FinalCheckBack = function () {
+      if (document.querySelector(".sheetbg")) { closeSheet(); return true; }
+      if (st.screen) { st.screen = null; render(); return true; }
+      if (st.tab !== "check") { st.tab = "check"; render(); return true; }
+      return false;
+    };
   }
   start();
 })();
