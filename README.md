@@ -1,13 +1,8 @@
-<p align="center"><img src="icon-512.png" width="120" alt="FileReady logo"></p>
-<h1 align="center">FileReady</h1>
+<p align="center"><img src="icon-512.png" width="120" alt="FinalCheck logo"></p>
+<h1 align="center">Final✅️</h1>
 <p align="center"><b>Court-ready filings. Clean deal documents. Checked on your device.</b></p>
-<p align="center"><a href="https://quuxin2-a11y.github.io/fileready/site.html">Website</a> · <a href="https://quuxin2-a11y.github.io/fileready/">Web app</a> · <a href="https://quuxin2-a11y.github.io/fileready/guide.html">Interactive guide</a> · <a href="https://github.com/quuxin2-a11y/fileready/releases/download/latest/fileready.apk">Android APK</a></p>
 
-<p align="center"><img src="guide-home.jpg" width="230"> <img src="guide-packets.jpg" width="230"> <img src="guide-checklist.jpg" width="230"></p>
-
-**Android:** install `fileready.apk` from Releases (Android 8 or newer). **iPhone:** open the web app in Safari → **Share** → **Add to Home Screen**.
-
-FileReady checks PDFs before they are filed or sent, fixes what it can, and builds the final package. Everything runs on the device: no account, no uploads.
+Final✅️ checks PDFs before they are filed or sent, fixes what it can, and builds the final package. Everything runs on the device: no account, no uploads.
 
 ## What it does
 - **Finds problems:** text still readable under black boxes, Social Security and account numbers, birth dates, minors' names, blank and sideways pages, wrong page sizes, scans that are not searchable, hidden author names and comments, file size limits, missing fonts.
@@ -27,6 +22,4 @@ Files stay on the device: no server, no account, no upload. See [SECURITY.md](SE
 ## Files
 `index.html` app · `boot.js` security policy and start-up · `app.js` screens · `engine.js` PDF checks and fixes · `rules.js` rule packs · `research.js` research tools · `keys.js` research keys (filled at build) · `app.css` design · `site.html` website · `guide.html` guide · `.github/workflows/apk.yml` Android build.
 
-FileReady flags common problems. It is not legal advice.
-
-© 2026 Mark Joseph. All rights reserved. See LICENSE.
+Final✅️ flags common problems. It is not legal advice.
