@@ -11,7 +11,7 @@ android {
         applicationId = "com.finalcheck.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
+        versionCode = 3
         versionName = "1.1.0"
 
         // The release APK is arm64 only.
