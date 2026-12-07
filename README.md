@@ -21,6 +21,7 @@ The app is not in the Play Store yet. Download the latest build:
 - **Scans and versions:** Word checks and cleanup, on-device text recognition for scanned pages, compare two versions with a redline PDF.
 - **Firm settings:** export one settings file and share it so the whole firm uses the same rules.
 - **Research (Beta):** review the other side's filing (or yours) for common mistakes with options and rule citations, and find similar criminal and habeas cases on CourtListener.
+- **Second opinion (optional):** bring your own key for OpenRouter, NVIDIA NIM or any OpenAI-compatible endpoint. Fetch the model list, pick a model and a reasoning effort, then have it read the current filing or answer questions about it. Off by default; nothing is sent until you tap Send.
 - **Rules:** all 50 states and D.C., federal criminal procedure (Fed. R. Crim. P. 49.1), the Rules Governing § 2254 Cases with the AEDPA deadline and exhaustion requirements, and data-protection flags for eight regions, each linked to its official source.
 - **Practice areas:** state criminal defense, federal criminal defense, federal habeas corpus, state post-conviction, appeals, and prison/civil rights.
 
@@ -42,6 +43,7 @@ app.js                       screens
 engine.js                    PDF checks, fixes and builds
 rules.js                     rule packs
 research.js                  research tools
+ai.js                        optional AI: providers, models, chat
 keys.js                      empty research key slots
 ocr/                         text-recognition engine and English data (offline)
 app.css                      design

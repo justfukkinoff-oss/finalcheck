@@ -74,6 +74,7 @@ val syncWebAssets by tasks.registering(Copy::class) {
             "engine.js",
             "rules.js",
             "research.js",
+            "ai.js",
             "keys.js",
             "pdf-lib.min.js",
             "pdf.min.mjs",

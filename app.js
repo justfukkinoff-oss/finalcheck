@@ -29,7 +29,7 @@
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>', pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
     finger: '<path d="M12 11v4M8 13a4 4 0 0 1 8 0v3M5 12a7 7 0 0 1 14 0v2M6 18c1 1.5 2 2.5 3 3M18 17c-.4 1.6-1 2.9-2 4"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
     text: '<path d="M4 7V5h16v2M9 19h6M12 5v14"/>', book: '<path d="M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h7"/>', link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
-    sig: '<path d="M3 17c3 0 4-8 7-8s1 8 4 8 3-3 5-3"/><path d="M3 21h18"/>', binder: '<rect x="4" y="3" width="14" height="18" rx="2"/><path d="M8 3v18M18 7h2M18 12h2M18 17h2"/>', cmp: '<path d="M8 3v14M16 7v14"/><path d="M5 6l3-3 3 3M13 18l3 3 3-3"/>', word: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8 12l1.5 6 2.5-5 2.5 5 1.5-6"/>', team: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20a6 6 0 0 1 12 0M14 20a4.5 4.5 0 0 1 8 0"/>', scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'
+    sig: '<path d="M3 17c3 0 4-8 7-8s1 8 4 8 3-3 5-3"/><path d="M3 21h18"/>', send: '<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>', binder: '<rect x="4" y="3" width="14" height="18" rx="2"/><path d="M8 3v18M18 7h2M18 12h2M18 17h2"/>', cmp: '<path d="M8 3v14M16 7v14"/><path d="M5 6l3-3 3 3M13 18l3 3 3-3"/>', word: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8 12l1.5 6 2.5-5 2.5 5 1.5-6"/>', team: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20a6 6 0 0 1 12 0M14 20a4.5 4.5 0 0 1 8 0"/>', scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'
   };
   function ic(n, s, c, w) { return '<svg viewBox="0 0 24 24" width="' + (s || 22) + '" height="' + (s || 22) + '" fill="none" stroke="' + (c || "currentColor") + '" stroke-width="' + (w || 2) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[n] || "") + "</svg>"; }
   var lid = 0;
@@ -92,7 +92,7 @@
   async function blob(key) { var b = await get("blobs", key); return b ? new Uint8Array(b) : null; }
 
   /* ---------- runtime state ---------- */
-  var st = { tab: "check", screen: null, fid: null, filings: [], an: {}, busy: "", pct: 0, sel: {}, unlocked: false, filter: "all", q: "", onb: 0, view: null, last: null, pin: "" };
+  var st = { tab: "check", screen: null, fid: null, filings: [], an: {}, busy: "", pct: 0, sel: {}, unlocked: false, filter: "all", q: "", onb: 0, view: null, last: null, pin: "", ai: null };
   function cur() { return st.filings.filter(function (f) { return f.id === st.fid; })[0] || null; }
   function curV(file) { return file.versions[file.versions.length - 1]; }
   async function saveF(f) { f.updated = Date.now(); await put("filings", f); }
@@ -349,7 +349,7 @@
     st.busy = ""; st.tab = "exhibits"; st.screen = null; render(); buzz("ok"); share(bytes, o.name);
   }
   /* ---------- research: case law and filing review ---------- */
-  var X = window.FRX;
+  var X = window.FRX, AI = window.FAI;
   function rkey(k) { var own = (S.keys || {})[k]; if (own) return { key: own, own: true }; var b = (window.FR_KEYS || {})[k]; return b ? { key: b, own: false } : null; }
   async function fileText(fileId) { var f = cur(), x = f && byId(fileId); if (!x) return ""; var a = await analysisFor(x, prof()); return (a.pages || []).map(function (pg) { return pg.text || ""; }).join("\n\n"); }
   function filePicker(id, sel) { var f = cur(); if (!f || !f.files.length) return '<p class="mut sm">Add the document to a filing first, or paste the text below.</p>'; return '<label class="f">Use a file from “' + h(f.name) + '”</label><select class="inp" id="' + id + '"><option value="">Paste text instead</option>' + f.files.map(function (x) { return '<option value="' + x.id + '"' + (x.id === sel ? " selected" : "") + ">" + h((x.kind === "docx" ? "[Word] " : "") + (x.label || x.name)) + "</option>"; }).join("") + "</select>"; }
@@ -381,6 +381,7 @@
     function card(a, icn, col, t, s, tag) { return '<button class="rxc glass" data-a="' + a + '"><span class="ic ' + col + '">' + ic(icn, 24, "#0b0d12") + '</span><span class="tx"><b>' + t + (tag ? '<span class="beta">' + tag + "</span>" : "") + "</b><small>" + s + "</small></span>" + ic("chev", 18) + "</button>"; }
     return header("Research", "Case law and filing review", "", true) + '<main class="enter">' +
       card("rxrev", "eye", "gO", "Review a filing", "Find mistakes in the other side's filing, or in yours before you file, with options and rule citations.", "BETA") +
+      card("ai", "spark", "gP", "Second opinion (AI)", AI.ready(AI.load()) ? "Ask a model you chose to read this filing or answer questions." : "Optional: add your own key in Settings to ask a model for a second read.") +
       card("rxcase", "book", "gG", "Find similar cases", "Describe your case or use a document; get court opinions with similar issues.", "BETA") +
       '<p class="xs mut" style="margin:4px 4px 0">Beta tools are new: check every result.</p>' +
       '<p class="disc">Research tools give information, not legal advice. Match scores compare wording only. Confirm every case and rule, and check that a case is still good law, before relying on it.</p></main>';
@@ -442,6 +443,129 @@
       r.results = list.slice(0, 20); r.err = list.length ? "" : "No cases found. Try different words or All courts.";
     } catch (e) { r.err = "Search failed: " + (e.message || e); }
     st.busy = ""; render(true);
+  }
+
+  /* ---------- optional AI (bring your own key) ---------- */
+  function aiCfg() { return AI.load(); }
+  function aiModelName(id) { id = String(id || ""); var i = id.indexOf("/"); return i >= 0 ? id.slice(i + 1) : id; }
+  function aiMask(k) { k = String(k || ""); return k.length <= 8 ? "Saved on this device" : "Saved · ends " + k.slice(-4); }
+  function aiProfile() {
+    var p = prof();
+    return "Practice area: " + p.areaName + ". Court: " + R.COURTS[S.court] + (S.court === "state" ? " (" + R.STATES[S.state].name + ")" : "") + ". Today is " + new Date().toISOString().slice(0, 10) + ".";
+  }
+  function mdLite(t) {
+    var out = h(t).replace(/\r/g, "");
+    out = out.replace(/```([\s\S]*?)```/g, function (m, c) { return '<pre class="code">' + c.replace(/^\n|\n$/g, "") + "</pre>"; });
+    out = out.replace(/^#{1,4} (.*)$/gm, '<b class="h3">$1</b>');
+    out = out.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    out = out.replace(/(^|\n)[ \t]*[-*] (.*)/g, "$1• $2");
+    out = out.split(/\n{2,}/).map(function (p) { return "<p>" + p.replace(/\n/g, "<br>") + "</p>"; }).join("");
+    return out;
+  }
+  function aiSetup(reason) {
+    var cfg = aiCfg(), txt = reason || "Connect OpenRouter, NVIDIA or any OpenAI-compatible endpoint, then send a filing for a second read or ask questions about it.";
+    return header("Second opinion", "AI is optional", '<button class="ib glass" data-a="tab" data-v="settings" aria-label="Settings">' + ic("set", 22) + "</button>", true) + '<main class="enter">' +
+      '<div class="hero glass" style="padding:18px"><span class="pill">' + ic("spark", 14) + ' Bring your own key</span><h2 style="font-size:1.25rem">Ask a model you choose</h2><p class="mut sm" style="margin:6px 0 0">' + h(txt) + "</p></div>" +
+      '<div class="glass list mt"><button class="li" data-a="tab" data-v="settings"><span class="tx"><b>Open AI settings</b><small>Provider, key, model and reasoning</small></span>' + ic("chev", 18) + "</button></div>" +
+      '<p class="disc">AI stays off until you turn it on. When you use it, the text you send leaves this device and goes to the provider you picked, under their terms and privacy policy. Nothing else in Final✅️ ever leaves the phone.</p></main>';
+  }
+  function viewAI() {
+    var cfg = aiCfg(), a = st.ai = st.ai || { msgs: [], busy: false, err: "", doc: null };
+    if (!AI.ready(cfg)) return aiSetup(!cfg.on ? "" : !cfg.key ? "Add your API key to turn this on." : "Choose a model to finish setup.");
+    var model = AI.taskModel(cfg, "text");
+    var bubbles = a.msgs.map(function (m) {
+      if (m.role === "system") return "";
+      var mine = m.role === "user", body = mine ? h(m.display || m.content) : mdLite(m.content);
+      return '<div class="aib ' + (mine ? "me" : "them") + '"><small>' + (mine ? "You" : h(m.model || aiModelName(model))) + "</small>" +
+        (m.doc ? '<b class="aidoc">' + ic("file", 14) + " " + h(m.doc) + "</b>" : "") +
+        '<div class="aix">' + body + "</div></div>";
+    }).join("");
+    var foot = a.busy ? '<div class="aib them"><small>' + h(aiModelName(model)) + '</small><div class="aix"><span class="spin" style="width:16px;height:16px"></span> Thinking</div></div>' : "";
+    var start = a.msgs.length ? "" : '<div class="glass list mt"><button class="li" data-a="aidoc"><span class="tx"><b>Review this filing</b><small>' + (cur() && cur().files.length ? "Sends the text of “" + h(cur().name) + "” to " + h(AI.providerName(cfg.provider)) : "Add a filing first, or ask a question below") + "</small></span>" + ic("chev", 18) + "</button></div>" +
+      '<p class="xs mut" style="margin:8px 4px 0">Reviewing sends the filing text to ' + h(AI.providerName(cfg.provider)) + ". Ask a question instead if the filing should stay on the phone.</p>";
+    var head = a.doc ? '<div class="note glass sm">' + ic("file", 14) + " " + h(a.doc.name) + " · " + Math.round(a.doc.text.length / 1000) + "k characters ready</div>" : "";
+    return header("Second opinion", String(model).slice(0, 38) + " · " + AI.providerName(cfg.provider), '<button class="ib glass" data-a="aiclear" aria-label="New chat">' + ic("plus", 22) + "</button>", true) + '<main class="enter">' +
+      (a.err ? '<div class="note glass mt">' + h(a.err) + "</div>" : "") + head + start +
+      (bubbles ? '<div class="aichat mt">' + bubbles + foot + "</div>" : "") +
+      '<div class="glass" style="border-radius:22px;padding:12px;margin-top:14px"><textarea class="inp" id="ait" rows="2" placeholder="' + (a.msgs.length ? "Ask a follow-up" : "Ask about the filing") + '"></textarea><div class="row2 mt"><button class="btn2 glass" data-a="aimodels">' + ic("spark", 17) + " " + h(aiModelName(model).slice(0, 20)) + '</button><button class="btn" data-a="aisend">' + ic("send", 18, "#04140b", 2.4) + " Send</button></div></div>" +
+      '<p class="disc">Answers come from a model you chose, not from Final✅️. It can be wrong or invent citations: check every rule and case. Text goes to ' + h(AI.providerName(cfg.provider)) + " only when you tap Send. Not legal advice.</p></main>";
+  }
+  async function aiGather() {
+    var f = cur();
+    if (!f || !f.files.length) return toast("Add a filing first");
+    var a = st.ai = st.ai || { msgs: [] };
+    st.busy = "Reading the filing"; render();
+    try {
+      var parts = [];
+      for (var i = 0; i < f.files.length; i++) {
+        var x = f.files[i], t = await fileText(x.id);
+        if (t && t.trim()) parts.push("--- " + (x.role === "main" ? "Lead document" : "Exhibit") + ": " + (x.label || x.name) + " ---\n" + t.trim());
+      }
+      st.busy = "";
+      if (!parts.length) { a.err = "No readable text in this filing. Run text recognition on the scanned pages first."; render(); return; }
+      a.doc = { name: f.name, text: AI.clip(parts.join("\n\n")) };
+      a.err = "";
+      render(true);
+      return aiSend("Review this filing. What should I fix before it goes to court?");
+    } catch (e) { st.busy = ""; a.err = "Could not read the filing: " + (e.message || e); render(); }
+  }
+  async function aiSend(first) {
+    var a = st.ai = st.ai || { msgs: [] }, cfg = aiCfg();
+    var ta = document.getElementById("ait");
+    var text = (ta && ta.value.trim()) || first || "";
+    if (!text) return toast("Type a question first");
+    if (!AI.ready(cfg)) return render();
+    if (a.busy) return;
+    var doc = a.doc;
+    a.msgs.push({ role: "user", content: doc ? text + "\n\n" + doc.text : text, display: text, doc: doc ? doc.name : "" });
+    a.doc = null; a.busy = true; a.err = ""; render(true);
+    try {
+      var msgs = [{ role: "system", content: AI.SYSTEM + " " + aiProfile() }].concat(a.msgs.map(function (m) { return { role: m.role, content: m.content }; }));
+      var r = await AI.chat(cfg, msgs, { task: "text" });
+      a.msgs.push({ role: "assistant", content: r.text, model: r.model });
+    } catch (e) {
+      a.err = e.message || String(e);
+      a.msgs.pop();
+      if (doc) a.doc = doc;
+    }
+    a.busy = false; render(true);
+    var last = root.querySelector(".aichat"); if (last) last.scrollIntoView({ block: "end" });
+  }
+  function aiModelSheet(list, err) {
+    var cfg = aiCfg(), arr = list || cfg.list || [];
+    if (!arr.length) {
+      return inputSheet("Model ID", AI.taskModel(cfg, "text"), "e.g. openai/gpt-4o-mini", function (v) {
+        if (!v.trim()) return;
+        var m = cfg.models || {}; m.text = v.trim(); AI.save({ models: m }); render(); toast("Model saved");
+      });
+    }
+    var items = arr.slice().sort(function (x, y) { return x.id < y.id ? -1 : 1; }).map(function (m) { return [m.id, m.name && m.name !== m.id ? m.name + " · " + m.id : m.id]; });
+    items.push(["__fetch", "Fetch the model list again"]);
+    items.push(["__manual", "Type a model ID instead"]);
+    choiceSheet(err ? "Models · " + err : "Model for review and chat", items, AI.taskModel(cfg, "text"), function (k) {
+      if (k === "__manual") return aiModelSheet([]);
+      if (k === "__fetch") return aiFetchModels();
+      var m = cfg.models || {}; m.text = k; AI.save({ models: m }); render(); toast("Using " + k);
+    });
+  }
+  async function aiFetchModels() {
+    var cfg = aiCfg();
+    if (!cfg.key) return toast("Add your key first");
+    st.busy = "Fetching models"; render();
+    try {
+      var list = await AI.listModels(cfg);
+      AI.save({ list: list.slice(0, 500) });
+      st.busy = ""; render();
+      toast(list.length + " models found");
+      aiModelSheet(list);
+    } catch (e) { st.busy = ""; render(); toast(e.message || "Could not fetch models"); aiModelSheet(null, "list unavailable"); }
+  }
+  async function aiTest() {
+    var cfg = aiCfg();
+    if (!cfg.key || !AI.taskModel(cfg, "text")) return toast("Add a key and a model first");
+    st.busy = "Testing the connection"; render();
+    try { var r = await AI.test(cfg); st.busy = ""; render(); toast("Connected · " + aiModelName(r.model)); }
+    catch (e) { st.busy = ""; render(); toast(e.message || "Could not connect"); }
   }
 
   /* ---------- celebration ---------- */
@@ -672,7 +796,7 @@
       '<div class="note glass mt2">' + h(R.SOURCE_NOTE) + " Final✅️ is not legal advice.</div></main>";
   }
   function viewSettings() {
-    var p = prof(), o = S.over;
+    var p = prof(), o = S.over, ai = AI.load();
     function li(act, t, s, right) { return '<button class="li" data-a="' + act + '"><span class="tx"><b>' + t + "</b><small>" + h(s) + "</small></span>" + (right || ic("chev", 18)) + "</button>"; }
     function tgl(act, on) { return '<span class="tg' + (on ? "" : " off") + '"></span>'; }
     return header("Settings", "Final✅️ " + V, "", false) + '<main class="enter">' +
@@ -682,6 +806,15 @@
       '<div class="sec"><b>Firm settings</b></div><div class="glass list">' + li("sexport", "Share firm settings file", "Practice, court, size limits, redaction list, exhibit and Bates style") + li("simport", "Load a firm settings file", "Use the same setup as your team") + "</div>" +
       '<div class="sec"><b>Online research (optional)</b></div><div class="glass list">' + li('skey" data-v="courtlistener', 'CourtListener key', rkey('courtlistener') ? (rkey('courtlistener').own ? 'Your own key' : 'Built-in key') + ' · tap to use your own' : 'Not set · tap to add') + li('skeyhelp" data-v="courtlistener', 'Get a free CourtListener key', 'courtlistener.com') + '</div>' +
       '<div class="sec"><b>Research examples</b></div><div class="glass list">' + li('sexs', 'Show example prompts', 'Fictional examples on Review a filing and Similar cases', '<span class="tg' + (S.hideEx ? ' off' : '') + '"></span>') + '</div>' +
+      '<div class="sec"><b>AI second opinion (optional)</b></div><div class="glass list">' +
+      li("aion", "Use AI features", ai.on ? "On: text leaves the phone only when you tap Send" : "Off: nothing is sent anywhere", '<span class="tg' + (ai.on ? "" : " off") + '"></span>') +
+      li("aiprov", "Provider", AI.providerName(ai.provider) + (ai.provider === "custom" ? "" : " · preset endpoint")) +
+      li("aibase", "Endpoint", ai.base || "Not set") +
+      li("aikey", "API key", ai.key ? aiMask(ai.key) : "Not set · tap to add") +
+      li("aimodels", "Model for review and chat", AI.taskModel(ai, "text") || (ai.key ? "Tap to fetch the model list" : "Add a key first")) +
+      li("ailevel", "Reasoning effort", AI.levelName(ai.reasoning)) +
+      li("aitest", "Test the connection", "Sends one short message to the provider") + "</div>" +
+      '<p class="disc">The key stays on this device, is kept out of firm settings files, and is sent only to the endpoint you chose.</p>' +
       '<div class="sec"><b>Security and look</b></div><div class="glass list">' + li("spin", S.pin ? "Change PIN" : "Set a PIN lock", S.pin ? "Locks when opened and after 2 minutes away" : "Optional · recommended for client files") + (S.pin ? li("spinoff", "Remove PIN", "Open the app without a PIN (asks for your current PIN first)") : "") +
       li("sstyle", "Aurora style", "Animated glow look (dark mode)", tgl("", S.style !== "classic")) + li("stheme", "Light mode", "", tgl("", S.theme === "light")) + li("sbig", "Large text", "", tgl("", S.big)) + "</div>" +
       '<div class="sec"><b>Help</b></div><div class="glass list">' + li("guide", "Interactive guide", "Step-by-step walkthrough") + li("site", "Final✅️ website", "") + li("reset", "Delete all data on this device", "Filings, files and settings") + "</div>" +
@@ -781,7 +914,7 @@
     else if (st.busy) { html = busyView(); showNav = true; }
     else {
       var s = st.screen;
-      html = (s === "issues" ? viewIssues() : s === "viewer" ? viewViewer() : s === "pages" ? viewPages() : s === "search" ? viewSearch() : s === "rules" ? viewRules() : s === "built" ? viewBuilt() : s === "ready" ? viewReady() : s === "research" ? viewResearch() : s === "rxcase" ? viewCases() : s === "rxrev" ? viewReview() : s === "rxread" ? viewReader() : s === "compare" ? viewCompare() :
+      html = (s === "issues" ? viewIssues() : s === "viewer" ? viewViewer() : s === "pages" ? viewPages() : s === "search" ? viewSearch() : s === "rules" ? viewRules() : s === "built" ? viewBuilt() : s === "ready" ? viewReady() : s === "research" ? viewResearch() : s === "rxcase" ? viewCases() : s === "rxrev" ? viewReview() : s === "rxread" ? viewReader() : s === "ai" ? viewAI() : s === "compare" ? viewCompare() :
         st.tab === "files" ? viewFiles() : st.tab === "exhibits" ? viewBuild() : st.tab === "settings" ? viewSettings() : viewHome()); showNav = true;
     }
     root.innerHTML = html;
@@ -806,7 +939,7 @@
     var a = el.getAttribute("data-a"), v = el.getAttribute("data-v"), f = cur();
     if (["desc", "bprefix", "bstart", "q"].indexOf(a) >= 0) return;
     if (a === "tab") { st.tab = v; st.screen = null; render(); return; }
-    if (a === "back") { st.screen = st.screen === "viewer" && st.prev ? st.prev : st.screen === "rxread" ? (st.rx && st.rx.from) || "research" : /^rx/.test(st.screen || "") ? "research" : null; st.prev = null; render(); return; }
+    if (a === "back") { st.screen = st.screen === "viewer" && st.prev ? st.prev : st.screen === "rxread" ? (st.rx && st.rx.from) || "research" : st.screen === "ai" ? "research" : /^rx/.test(st.screen || "") ? "research" : null; st.prev = null; render(); return; }
     if (a === "add") return addSheet();
     if (a === "pick") return picker.click();
     if (a === "issues") { st.filter = v || "all"; st.screen = "issues"; render(); return; }
@@ -847,6 +980,17 @@
     if (a === "rxfindin") return inputSheet("Find in text", st.rx.doc.find || "", "Word or phrase", function (nv) { st.rx.doc.find = nv.trim(); render(); var m = document.querySelector(".reader mark"); if (m) m.scrollIntoView({ block: "center" }); else if (nv.trim()) toast("Not found"); });
     if (a === "rxreset") { st.rx = { side: (st.rx || {}).side || "theirs" }; render(true); return; }
     if (a === "rxfind") { var fd = st.rx.rev.findings[+v]; st.rx = { cs: { issues: [], keys: fd.q.split(" "), q: fd.q, focus: fd.title + " " + fd.why + " " + fd.q } }; st.screen = "rxcase"; render(true); if (rkey("courtlistener")) rxCaseSearch(); return; }
+    if (a === "ai") { st.screen = "ai"; st.ai = st.ai || { msgs: [] }; render(); return; }
+    if (a === "aion") { var ac = AI.load(); AI.save({ on: !ac.on }); buzz(); render(); if (!ac.on && !ac.key) toast("AI is on. Add a key next."); return; }
+    if (a === "aiprov") { var ap = AI.load(); return choiceSheet("Provider", AI.PROVIDERS.map(function (x) { return [x.id, x.name, x.note]; }), ap.provider, function (k) { var oldBase = AI.baseOf(ap.provider), nb = AI.baseOf(k), m = ap.models || {}; if (!ap.base || ap.base === oldBase) ap.base = nb; if (k !== ap.provider) m.text = ""; AI.save({ provider: k, base: ap.base, models: m, list: [] }); render(); }); }
+    if (a === "aibase") return inputSheet("Endpoint base URL", aiCfg().base, "https://host/v1", function (v) { AI.save({ base: String(v || "").trim().replace(/\/+$/, "") }); render(); });
+    if (a === "aikey") return inputSheet("API key", "", "Paste the key from your provider", function (v) { var c = AI.load(); if (!c.base) c.base = AI.baseOf(c.provider); AI.save({ key: String(v || "").trim(), base: c.base }); render(); toast(String(v || "").trim() ? "Key saved on this device" : "Key removed"); });
+    if (a === "aimodels") { var mc = AI.load(); if (mc.list && mc.list.length) return aiModelSheet(); return aiFetchModels(); }
+    if (a === "ailevel") return choiceSheet("Reasoning effort", AI.LEVELS.map(function (x) { return [x[0], x[1], x[2]]; }), aiCfg().reasoning, function (k) { AI.save({ reasoning: k }); render(); });
+    if (a === "aitest") return aiTest();
+    if (a === "aidoc") return aiGather();
+    if (a === "aisend") return aiSend();
+    if (a === "aiclear") { st.ai = { msgs: [] }; render(true); return; }
     if (a === "skey") { var kk = v, names = { courtlistener: "CourtListener API token" }; return inputSheet(names[kk], (S.keys || {})[kk] || "", "Leave empty to use the built-in key", function (nv) { S.keys = S.keys || {}; S.keys[kk] = nv.trim(); saveS(); render(); toast(nv.trim() ? "Your key is saved on this device" : "Using the built-in key"); }); }
     if (a === "skeyhelp") return openUrl("https://www.courtlistener.com/help/api/rest/");
     if (a === "search") { st.screen = "search"; render(); return; }

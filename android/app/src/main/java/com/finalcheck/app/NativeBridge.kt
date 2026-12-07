@@ -57,6 +57,21 @@ class NativeBridge(private val activity: MainActivity) {
      */
     @JavascriptInterface
     fun httpRequest(method: String, url: String, headersJson: String, binary: Boolean): String {
+        return call(method, url, headersJson, "", binary, 45000)
+    }
+
+    /**
+     * The only POST path in the app: used by the optional AI features, where the
+     * user has added their own key and chosen the endpoint. The JSON body is
+     * written as sent; nothing is logged. Returns the same envelope as
+     * [httpRequest], with a longer read timeout for slow model replies.
+     */
+    @JavascriptInterface
+    fun httpPost(url: String, headersJson: String, body: String): String {
+        return call("POST", url, headersJson, body, false, 120000)
+    }
+
+    private fun call(method: String, url: String, headersJson: String, body: String, binary: Boolean, timeout: Int): String {
         fun reply(status: Int, body: String, error: String? = null): String {
             val o = JSONObject()
             o.put("status", status)
@@ -71,27 +86,32 @@ class NativeBridge(private val activity: MainActivity) {
             conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = if (method.equals("POST", true)) "POST" else "GET"
                 connectTimeout = 15000
-                readTimeout = 45000
+                readTimeout = timeout
                 instanceFollowRedirects = true
                 setRequestProperty("Accept", "application/json")
                 try {
                     val h = JSONObject(headersJson)
                     for (key in h.keys()) {
                         val name = key.toString()
-                        if (name.startsWith("X-") || name.equals("Authorization", true)) {
+                        if (name.startsWith("X-") || name.equals("Authorization", true) || name.equals("Content-Type", true)) {
                             setRequestProperty(name, h.optString(name))
                         }
                     }
                 } catch (e: Exception) {
                     Log.w(TAG, "ignored bad headers", e)
                 }
+                if (body.isNotEmpty()) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                }
             }
             val code = conn.responseCode
             val stream = if (code >= 400) conn.errorStream else conn.inputStream
             val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
-            val body = if (binary) Base64.encodeToString(bytes, Base64.NO_WRAP)
+            val text = if (binary) Base64.encodeToString(bytes, Base64.NO_WRAP)
                        else String(bytes, Charsets.UTF_8)
-            reply(code, body)
+            reply(code, text)
         } catch (e: Exception) {
             Log.w(TAG, "request failed: ${e.javaClass.simpleName}")
             reply(0, "", "network error")
