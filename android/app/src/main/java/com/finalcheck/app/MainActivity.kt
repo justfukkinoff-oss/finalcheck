@@ -95,6 +95,39 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+
+    /* Turn the page's accept list into MIME types. Extensions are mapped here
+       because EXTRA_MIME_TYPES only understands MIME types, and Android's own
+       table has no entry for Markdown. */
+    private fun mimesFor(accept: Array<String>?): LinkedHashSet<String> {
+        val out = LinkedHashSet<String>()
+        accept?.forEach { raw ->
+            val token = raw.trim().lowercase()
+            if (token.isEmpty()) return@forEach
+            when {
+                token.startsWith(".") -> mimeForExt(token.removePrefix("."))?.let { out.add(it) }
+                token.contains("/") -> out.add(token)
+                else -> mimeForExt(token)?.let { out.add(it) }
+            }
+        }
+        return out
+    }
+
+    private fun mimeForExt(ext: String): String? = when (ext) {
+        "pdf" -> "application/pdf"
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "doc" -> "application/msword"
+        "txt", "text", "log" -> "text/plain"
+        "md", "markdown" -> "text/markdown"
+        "csv" -> "text/csv"
+        "tsv" -> "text/tab-separated-values"
+        "json" -> "application/json"
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        else -> android.webkit.MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(ext)?.lowercase()
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -130,20 +163,22 @@ class MainActivity : ComponentActivity() {
                 ): Boolean {
                     filePathCallback?.onReceiveValue(null)
                     filePathCallback = callback
+                    val mimes = mimesFor(params.acceptTypes)
+                    /* A document provider reports text formats inconsistently: the
+                       same .md file can come back as text/markdown, text/x-markdown
+                       or application/octet-stream. Filtering on a list of text MIME
+                       types therefore greys those files out in the picker, so only
+                       apply a filter when the page asks for one narrow family
+                       (Settings imports a .json). Everything else shows every file,
+                       and the app explains what it can read. */
+                    val narrow = mimes.isNotEmpty() && mimes.size <= 3
                     val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "*/*"
-                        putExtra(
-                            Intent.EXTRA_MIME_TYPES,
-                            arrayOf(
-                                "application/pdf",
-                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                "application/msword",
-                                "application/json",
-                                "image/*"
-                            )
-                        )
-                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        type = if (narrow) mimes.first() else "*/*"
+                        if (narrow) putExtra(Intent.EXTRA_MIME_TYPES, mimes.toTypedArray())
+                        if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        }
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     return try {
